@@ -141,7 +141,7 @@ function shelf(i){
  resource('book-open','간식 상자에 몇 칸이 늘었지?','리스트 연산 만화',"visual('comic')")+
  resource('list-tree','장별 개념 지도','주제를 눌러 해당 문제로 이동','tree()'):
  refLinks?'<div class="between"><h2>내 파일</h2>'+btn('lock-keyhole','다시 잠그기','lock()')+'</div>'+Object.entries(privateNames).map(([k,v])=>resource(k==='deep'?'headphones':'file-text',v,k==='deep'?'M4A':isSheet(k)?'DOCX':k==='mock'?'TXT':'PDF',"privateFile('"+k+"')")).join('')+'<h2>NotebookLM 바로가기</h2><p class="note">원본 노트북에 접근할 수 있는 Google 계정으로 열려. 모의고사 11번은 점 5개, 구간 4개로 읽어 줘.</p>'+Object.entries(nbNames).map(([k,t])=>'<a class="line" target="_blank" rel="noopener noreferrer" href="'+esc(refLinks[k])+'">'+icon('external-link')+t+'</a>').join(''):
- '<h2>개인 자료 열기</h2><p>이름이 포함된 PDF와 학습지, 대화 원본, NotebookLM 링크는 잠겨 있어. 다운로드 폴더에서 <b>한줄파이썬_개인자료_열기.html</b>을 아래에 선택해 줘.</p><label class="filepick">'+icon('lock-keyhole')+'개인 자료 파일 선택<input type="file" accept=".html" onchange="readKey(this)"></label><p class="note">파일은 이 기기에서만 읽어. 전용 파일을 직접 열고 버튼을 눌러 접속해도 돼.</p>'
+ '<h2>개인 자료 열기</h2><p>이름이 포함된 PDF와 학습지, 대화 원본, NotebookLM 링크는 잠겨 있어. 다운로드 폴더에서 <b>Ai programming_개인자료_열기.html</b>을 아래에 선택해 줘.</p><label class="filepick">'+icon('lock-keyhole')+'개인 자료 파일 선택<input type="file" accept=".html" onchange="readKey(this)"></label><p class="note">파일은 이 기기에서만 읽어. 전용 파일을 직접 열고 버튼을 눌러 접속해도 돼.</p>'
 }
 const audioTopics=[[0,'두 줄의 배열'],[40,'축별 평균'],[72,'곱셈과 linspace'],[118,'검산'],[147,'조건문'],[183,'range와 슬라이싱'],[206,'반복문'],[249,'함수'],[286,'리스트'],[337,'튜플'],[372,'딕셔너리와 집합'],[388,'난수와 파일'],[432,'리스트와 배열'],[456,'평균 계산'],[516,'행렬 곱'],[554,'마지막 복습']]
 function listen(k,url=''){
