@@ -23,10 +23,41 @@ function toggleSide(){
  if(matchMedia('(max-width:800px)').matches)document.body.classList.toggle('drawer')
  else {S.collapsed=!S.collapsed;save();frame()}
 }
+function homeButton(compact=false){
+ return '<button class="home-link'+(compact?' compact':'')+'" aria-label="Ai programming 홈" title="홈으로 이동" onclick="go(\'home\')"><img src="mark.svg" alt="">'+(compact?'':'Ai programming')+'</button>'
+}
+function homePage(){
+ const current=lessons[S.pos]
+ const next=S.correct[current.id]?lessons.find(q=>q.id>S.pos&&!S.correct[q.id])||lessons.find(q=>!S.correct[q.id])||current:current
+ const tests=Object.values(S.exams)
+ const paused=tests.map(a=>resource('circle-play',examNames[a.set],a.remainingMs?'일시정지 · '+timeText(a.remainingMs)+' 남음 · '+(a.pos+1)+'번부터 이어 풀기':'시간 종료 · 결과 확인','startExam('+a.set+')')).join('')
+ main.innerHTML='<h1>AI프로그래밍기초</h1>'+
+  '<section class="home-study"><div class="between"><h2>장별 학습</h2><small>'+num(S.correct)+' / '+lessons.length+'문제 완료</small></div>'+
+  '<div class="chapters" aria-label="학습할 장 선택">'+names.slice(1).map((name,i)=>{
+   const c=i+1,done=count(c),total=chap(c).length
+   const label=c+'장 '+name+' · '+done+' / '+total
+   return '<button title="'+label+'" aria-label="'+label+'" onclick="selectChapter('+c+')">'+c+'<progress value="'+done+'" max="'+total+'"></progress></button>'
+  }).join('')+'</div><div id="home-lesson"></div></section>'+
+  (paused?'<h2>저장한 모의고사</h2>'+paused:'')+
+  '<h2>연습과 복습</h2>'+
+  resource('file-text','학습지 연습','학습지 8개 · '+num(S.sheetDone)+' / '+drills.length+'문제 완료',"go('sheets')")+
+  resource('clipboard-check','모의고사','15분 미니 시험과 50분 전 범위 시험',"go('exam')")+
+  resource('notebook-pen','오답 노트',num(S.wrong)?'다시 풀 문제 '+num(S.wrong)+'개':'틀린 문제와 풀이를 확인한 문제',"go('review')")+
+  resource('library','자료실','오디오 · 영상 · 플래시카드 · 학습지 원본',"go('library')")
+ selectChapter(next.ch,next)
+}
+function selectChapter(ch,lesson){
+ const list=chap(ch)
+ const q=lesson||(lessons[S.pos].ch===ch&&!S.correct[S.pos]?lessons[S.pos]:list.find(q=>!S.correct[q.id])||list[0])
+ main.querySelectorAll('.chapters button').forEach((b,i)=>b.setAttribute('aria-pressed',i+1===ch))
+ const action=S.correct[q.id]?'다시 풀기':q.id===S.pos?'학습 이어가기':'문제 풀기'
+ $('#home-lesson').innerHTML='<div><small>'+ch+'장 '+names[ch]+' · '+(list.indexOf(q)+1)+' / '+list.length+'</small><b>'+esc(q.title)+'</b></div>'+btn('',action+icon('arrow-right'),'jump('+q.id+')','primary')
+}
 function pageHeader(q){
- const menu=ib('panel-left','메뉴 열기','toggleSide()')
+ const menu=ib('panel-left','메뉴 열기','toggleSide()')+homeButton(true)
  const course='<span class="course">AI프로그래밍기초</span><span class="course">'+icon('chevron-right')+'</span>'
  const toc=btn('list','전체 목차','contents()','toc')
+ if(page==='home')return '<div class="row">'+menu+'홈</div>'+toc
  if(page==='exam'&&exam){
   return '<div class="row">'+menu+btn('arrow-left','모의고사 목록',"go('exam')",'exam-back')+'</div>'+toc
  }
@@ -38,7 +69,7 @@ function pageHeader(q){
 }
 function frame(){
  document.body.classList.toggle('closed',S.collapsed)
- $('#side').innerHTML='<div class="brand"><img src="mark.svg" alt="">Ai programming'+ib('panel-left','메뉴 접기','toggleSide()')+'</div><nav>'+Object.entries(menus).map(([n,[i,t]],index)=>(index===3?'<hr>':'')+btn(i,t+(n==='review'&&num(S.wrong)?'<small>'+num(S.wrong)+'</small>':''),"go('"+n+"')",(page==='study'&&mode==='sheet'?'sheets':page)===n?'active':'')).join('')+'</nav><div id="sidebottom"><div class="between">기본 학습 진도<span>'+num(S.correct)+' / '+lessons.length+'</span></div><progress max="'+lessons.length+'" value="'+num(S.correct)+'"></progress>'+btn('list-tree','전체 목차','contents()','full')+'</div>'
+ $('#side').innerHTML='<div class="brand">'+homeButton()+ib('panel-left','메뉴 접기','toggleSide()')+'</div><nav>'+Object.entries(menus).map(([n,[i,t]],index)=>(index===3?'<hr>':'')+btn(i,t+(n==='review'&&num(S.wrong)?'<small>'+num(S.wrong)+'</small>':''),"go('"+n+"')",(page==='study'&&mode==='sheet'?'sheets':page)===n?'active':'')).join('')+'</nav><div id="sidebottom"><div class="between">기본 학습 진도<span>'+num(S.correct)+' / '+lessons.length+'</span></div><progress max="'+lessons.length+'" value="'+num(S.correct)+'"></progress>'+btn('list-tree','전체 목차','contents()','full')+'</div>'
  $('header').classList.toggle('exam-nav',page==='exam'&&!!exam)
  $('header').innerHTML=pageHeader(item||lessons[S.pos])
 }
@@ -46,33 +77,43 @@ function frame(){
 function go(to,opts){
  const current=history.state
  if(to==='exam'&&!opts&&current?.attempt){
-  history.back()
-  return
+  if(current.fromExamList!==false){
+   history.back()
+   return
+  }
+  // A direct resume from home has no exam-list entry behind it.
+  history.replaceState({screen:'exam'},'')
+  return renderPage('exam')
  }
  const route={screen:to}
- if(to==='exam'&&opts)route.attempt={set:opts.set,until:opts.until}
+ if(to==='exam'&&opts?.attempt){
+  const {set,id}=opts.attempt
+  route.attempt={set,id}
+  route.fromExamList=current?.screen==='exam'&&!current.attempt
+ }
  if(to==='study'&&opts)route.practice=opts
  if(current?.screen&&(current.screen!==to||route.attempt))history.pushState(route,'')
  else history.replaceState(route,'')
  renderPage(to,opts)
 }
 function restorePage(route){
- if(!route?.screen||!Object.hasOwn(menus,route.screen))return go('study')
+ if(route?.screen!=='home'&&!Object.hasOwn(menus,route?.screen))return go('home')
  if(route.attempt){
   const saved=S.exams[route.attempt.set]
-  if(saved?.until===route.attempt.until)return renderPage('exam',saved)
+  if(saved&&saved.id===(route.attempt.id??route.attempt.until))return renderPage('exam',{attempt:saved})
   // A stale Forward entry must never start or submit a second attempt.
   history.replaceState({screen:'exam'},'')
  }
  renderPage(route.screen,route.practice)
 }
 function renderPage(to,opts){
+ pauseExam(false)
  if(pop.open)pop.close()
- clearInterval(clock);clearInterval(playTimer);if(worker){worker.terminate();worker=null}
+ clearInterval(playTimer);if(worker){worker.terminate();worker=null}
  document.body.classList.remove('drawer');page=to
  main.className=page
  if(to==='study'){item=opts||lessons[S.pos];mode=opts?(item.sheet?'sheet':item.extra?'extra':'review'):'study';answered=false;study()}
- else ({sheets:sheetHome,review,dict,lab,exam:examPage,library}[to])(opts)
+ else ({home:homePage,sheets:sheetHome,review,dict,lab,exam:examPage,library}[to])(opts)
  frame();scrollTo(0,0)
 }
 function jump(id){S.pos=id;save();go('study')}
@@ -122,6 +163,7 @@ function step(n){
  if(matchMedia('(pointer:fine)').matches)$('#answer')?.focus({preventScroll:true})
 }
 function contents(){
+ pauseExam()
  document.body.classList.remove('drawer')
  const sel=page==='study'?item.ch:null
  dialog('전체 목차',names.slice(1).map((name,i)=>'<details '+(sel===i+1?'open':'')+'><summary><span class="number">'+(i+1)+'</span>'+name+'<small>'+count(i+1)+' / '+chap(i+1).length+'</small>'+icon('chevron-down')+'</summary>'+chap(i+1).map(t=>btn(S.correct[t.id]?'circle-check':t.id===S.pos?'circle-play':'pencil-line',t.title,'jump('+t.id+')',t.id===S.pos?'current':'')).join('')+'<p class="note">'+refs[i+1]+'</p></details>').join(''))

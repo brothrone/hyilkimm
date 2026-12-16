@@ -35,87 +35,156 @@ const sets=[mock,tests.flatMap((t,i)=>[t,extraExam[i],applied[i],i===5?applied[1
 const optionText=q=>q.opts?.length?'<div class="opts">'+q.opts.map((o,i)=>'<p>'+(q.multi?'ㄱㄴㄷㄹ'[i]:i+1)+'　'+esc(o)+'</p>').join('')+'</div><small>'+(q.multi?'기호를 모두 입력해 줘. 예) ㄱ ㄴ':'번호 하나를 입력해 줘.')+'</small>':''
 const examNames=['15분 미니 모의고사','50분 전 범위 모의고사']
 const duration=[15,50]
-// Preserve attempts saved before the exam menu supported two separate drafts.
+// Only the open, visible test has a running clock. Stored attempts are frozen.
 S.exams??={}
-if(S.exam){
- S.exams[S.exam.set]??=S.exam
- delete S.exam
- save()
+function migrateAttempts(){
+ let changed=false
+ if(S.exam){
+  S.exams[S.exam.set]??=S.exam
+  delete S.exam
+  changed=true
+ }
+ for(const attempt of Object.values(S.exams)){
+  if(attempt.until==null)continue
+  // The previous version used the deadline as the history entry's identifier.
+  attempt.id=attempt.until
+  attempt.remainingMs=Math.max(0,attempt.until-Date.now())
+  delete attempt.until
+  changed=true
+ }
+ if(changed)save()
 }
-const secondsLeft=attempt=>Math.max(0,Math.ceil((attempt.until-Date.now())/1000))
-const timeText=s=>Math.floor(s/60)+':'+String(s%60).padStart(2,'0')
+migrateAttempts()
+let deadline=null
+const timeText=ms=>{
+ const seconds=Math.ceil(ms/1000)
+ return Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0')
+}
 const answeredCount=attempt=>Object.values(attempt.ans).filter(x=>x.trim()).length
-function examPage(attempt){
+const isCurrentExam=()=>page==='exam'&&exam&&S.exams[exam.set]===exam
+const runningExam=()=>isCurrentExam()&&deadline!==null
+const leftNow=()=>Math.max(0,deadline-performance.now())
+const resetButton=set=>btn('rotate-ccw','초기화','confirmReset('+set+')','reset-exam')
+function examPage({attempt,run=false}={}){
  exam=attempt
- if(exam)return displayExam()
+ if(exam){
+  if(!exam.remainingMs)return grade()
+  if(run&&!document.hidden)return resumeExam()
+  return showPaused()
+ }
  const rows=examNames.map((title,i)=>{
   const saved=S.exams[i],total=sets[i].length
   const info=saved?answeredCount(saved)+' / '+total+'문제 작성 · '+(saved.pos+1)+'번에서 저장':total+'문제 · '+(i?'평균 75초 · 객관식, 단답형, 합답형':'NotebookLM · 단답형, 합답형, 빈칸')
-  const action=saved?'<span class="resume" data-set="'+i+'"></span>':'<span class="start">시작하기</span>'
-  return btn(saved?'circle-play':'clipboard-check','<span><b>'+title+'</b><small>'+info+'</small></span>'+action+icon('chevron-right'),'startExam('+i+')','line exam-choice')
+  const status=saved?.remainingMs?'이어 풀기<small>'+timeText(saved.remainingMs)+' 남음</small>':'결과 확인<small>시간 종료</small>'
+  const action=saved?'<span class="resume">'+status+'</span>':'<span class="start">시작하기</span>'
+  const open=btn(saved?'circle-play':'clipboard-check','<span><b>'+title+'</b><small>'+info+'</small></span>'+action+icon('chevron-right'),'startExam('+i+')','line exam-choice')
+  return '<div class="exam-row">'+open+(saved?resetButton(i):'')+'</div>'
  }).join('')
- main.innerHTML='<h1>모의고사</h1><p class="lead">답안은 자동으로 저장돼. 목록에 돌아와도 시험 시간은 계속 흘러.</p>'+rows+
+ main.innerHTML='<h1>모의고사</h1><p class="lead">시험을 나가면 시간이 멈춰. ‘이어 풀기’를 누르면 풀던 문제로 돌아가.</p>'+rows+
   '<p class="note">넘파이 문제는 import numpy as np를 가정해. 제출하면 틀린 문제는 오답 노트에 담겨.</p>'+
   (S.history.length?'<h2>최근 기록</h2>'+S.history.map(h=>'<p>'+esc(h)+'</p>').join(''):'')
- const entries=main.querySelectorAll('.resume')
- function updateTimes(){
-  let running=false
-  for(const entry of entries){
-   const s=secondsLeft(S.exams[entry.dataset.set])
-   entry.innerHTML=s?'이어 풀기<small>'+timeText(s)+' 남음</small>':'결과 확인<small>시간 종료</small>'
-   if(s)running=true
-  }
-  if(!running)clearInterval(clock)
- }
- if(entries.length){clock=setInterval(updateTimes,1000);updateTimes()}
 }
 function startExam(set){
  if(!S.exams[set]){
-  S.exams[set]={set,ans:{},pos:0,until:Date.now()+duration[set]*60000}
+  S.exams[set]={set,id:crypto.randomUUID(),ans:{},pos:0,remainingMs:duration[set]*60000}
   save()
  }
- go('exam',S.exams[set])
+ go('exam',{attempt:S.exams[set],run:true})
+}
+function stopClock(){
+ clearTimeout(clock)
+ clock=null
+ deadline=null
+}
+function pauseExam(show=true){
+ if(!runningExam())return
+ exam.remainingMs=leftNow()
+ stopClock()
+ save()
+ if(!show)return
+ if(!exam.remainingMs)return grade()
+ showPaused()
+}
+function showPaused(){
+ if(pop.open)pop.close()
+ main.innerHTML='<section class="paused"><p>'+examNames[exam.set]+' · '+(exam.pos+1)+' / '+sets[exam.set].length+'문제</p>'+
+  '<h1>일시정지</h1><p class="remaining">남은 시간 <b id="time">'+timeText(exam.remainingMs)+'</b></p>'+
+  '<div class="row">'+btn('play','이어 풀기','resumeExam()','primary')+resetButton(exam.set)+'</div></section>'
+ scrollTo(0,0)
+ if(!document.hidden)$('.paused .primary').focus({preventScroll:true})
+}
+function resumeExam(){
+ if(!isCurrentExam()||runningExam()||document.hidden)return
+ if(!exam.remainingMs)return grade()
+ deadline=performance.now()+exam.remainingMs
+ displayExam()
 }
 function tick(){
- const s=secondsLeft(exam)
- if(!s)return grade()
- $('#time').textContent=timeText(s)
+ if(!runningExam())return
+ const ms=leftNow()
+ if(!ms)return grade()
+ $('#time').textContent=timeText(ms)
+ clock=setTimeout(tick,Math.ceil(ms%1000||1000))
 }
+function confirmReset(set){
+ const attempt=S.exams[set]
+ if(!attempt)return
+ pauseExam()
+ if(S.exams[set]!==attempt)return
+ dialog('이 모의고사를 초기화할까?',
+  '<p><b>'+examNames[set]+'</b>의 답안과 풀이 시간을 지우고 목록으로 돌아가. 다시 시작하면 1번부터 '+duration[set]+'분 동안 풀 수 있어.</p>'+
+  '<p>다른 시험의 진도와 제출 기록, 오답 노트는 그대로 남아.</p>'+
+  '<div class="between actions">'+btn('','취소','pop.close()','soft')+btn('rotate-ccw','초기화하기','resetExam('+set+')','primary')+'</div>')
+}
+function resetExam(set){
+ if(!S.exams[set])return
+ delete S.exams[set]
+ save()
+ pop.close()
+ go('exam')
+ toast(examNames[set]+'를 초기화했어.')
+}
+document.addEventListener('visibilitychange',()=>{if(document.hidden)pauseExam()})
+window.addEventListener('pagehide',()=>pauseExam())
 function displayExam(){
- clearInterval(clock)
- if(!secondsLeft(exam))return grade()
+ if(!runningExam())return
+ clearTimeout(clock)
+ if(!leftNow())return grade()
  const list=sets[exam.set],q=list[exam.pos],last=exam.pos===list.length-1
  const numbers=list.map((l,i)=>btn('',i+1,'examTo('+i+')',i===exam.pos?'active':exam.ans[l.id]?.trim()?'done':'')).join('')
  const controls=questionPager(exam.pos?'examTo(exam.pos-1)':null,'advanceExam()',last?'제출 확인':'다음 문제',true)
- main.innerHTML='<div class="between"><b>'+(exam.pos+1)+' / '+list.length+'</b><span role="timer" id="time"></span></div>'+
+ main.innerHTML='<div class="between"><b>'+(exam.pos+1)+' / '+list.length+'</b><div class="row timer-controls"><span role="timer" id="time"></span>'+btn('pause','일시정지','pauseExam()','soft')+'</div></div>'+
   '<progress aria-label="작성한 답안 수" max="'+list.length+'" value="'+answeredCount(exam)+'"></progress><h2>'+esc(q.q)+'</h2>'+codeView(q)+optionText(q)+
   '<form id="answerForm"><input id="answer" aria-label="시험 답안" maxlength="300" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="'+(last?'done':'next')+'" placeholder="답 입력" value="'+esc(exam.ans[q.id])+'"></form>'+
-  controls+'<div id="sheet">'+numbers+'</div>'+(last?'':btn('check','제출하기','confirmExam()','soft'))+
-  '<p class="note">목록에 돌아가도 답안은 저장되고 시간은 계속 흘러. 시간이 끝나면 입력한 답으로 채점해.</p>'
+  controls+'<div id="sheet">'+numbers+'</div><div class="between">'+resetButton(exam.set)+(last?'':btn('check','제출하기','confirmExam()','soft'))+'</div>'+
+  '<p class="note">시험을 나가면 답안과 남은 시간이 저장돼. 시간이 끝나면 입력한 답으로 채점해.</p>'
  $('#sheet .active').setAttribute('aria-current','step')
  $('#answer').oninput=e=>{
-  if(!secondsLeft(exam))return grade()
+  if(!runningExam())return
+  if(!leftNow())return grade()
+  exam.remainingMs=leftNow()
   exam.ans[q.id]=e.target.value
   save()
   $('main progress').value=answeredCount(exam)
  }
  $('#answerForm').onsubmit=e=>{e.preventDefault();advanceExam()}
- clock=setInterval(tick,750);tick()
+ tick()
 }
 function advanceExam(){
  if(exam.pos===sets[exam.set].length-1)return confirmExam()
  examTo(exam.pos+1)
 }
 function examTo(i){
- if(!sets[exam.set][i])return
+ if(!runningExam()||!sets[exam.set][i])return
+ exam.remainingMs=leftNow()
  const typing=document.activeElement===$('#answer')
  exam.pos=i;save();displayExam();scrollTo(0,0)
  if(typing||matchMedia('(pointer:fine)').matches)$('#answer')?.focus({preventScroll:true})
 }
 function confirmExam(){const n=sets[exam.set].filter(q=>!exam.ans[q.id]?.trim()).length;dialog('답안을 제출할까?','<p>'+(n?n+'문제가 비어 있어.':'모든 답이 입력됐어.')+'</p><div class="between">'+btn('','계속 풀기','pop.close()','soft')+btn('check','채점하기','grade()','primary')+'</div>')}
 function grade(){
- if(!exam||S.exams[exam.set]!==exam)return
- clearInterval(clock);pop.close();const list=sets[exam.set];let good=0
+ if(!isCurrentExam())return
+ stopClock();pop.close();const list=sets[exam.set];let good=0
  let html=list.map((q,i)=>{
  let ans=exam.ans[q.id]?.trim()||'미응답',ok=correct(q,ans)
  if(!ok)remember({...q,tags:q.tags||chap(q.ch)[0].tags,desc:q.desc||'시험에서 틀린 문제야. 이번에는 시간을 재지 않고 풀어 보자.'},ans)
