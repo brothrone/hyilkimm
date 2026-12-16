@@ -33,29 +33,88 @@ const applied=['2:B','2:D3','3:2-4','3:3-2','4:B3','4:B4','4:C2','5:B3','5:D','6
 })
 const sets=[mock,tests.flatMap((t,i)=>[t,extraExam[i],applied[i],i===5?applied[13]:i===11?applied[14]:null]).filter(Boolean)]
 const optionText=q=>q.opts?.length?'<div class="opts">'+q.opts.map((o,i)=>'<p>'+(q.multi?'ㄱㄴㄷㄹ'[i]:i+1)+'　'+esc(o)+'</p>').join('')+'</div><small>'+(q.multi?'기호를 모두 입력해 줘. 예) ㄱ ㄴ':'번호 하나를 입력해 줘.')+'</small>':''
-function examPage(){
- exam=S.exam
- if(exam)return displayExam()
- main.innerHTML='<h1>모의고사</h1><p class="lead">힌트 없이 먼저 풀어 봐. 제출하면 틀린 문제만 오답 노트에 담겨.</p>'+['15분 미니 모의고사','50분 전 범위 모의고사'].map((v,i)=>btn('clipboard-check','<span><b>'+v+'</b><small>'+sets[i].length+'문제 · '+(i?'평균 75초 · 객관식, 단답형, 합답형':'NotebookLM 문항 · 단답형, 합답형, 빈칸')+'</small></span>'+icon('chevron-right'),'startExam('+i+')','line')).join('')+'<p class="note">전 범위 시험은 예상 문항 수에 맞춘 연습용이야. 학습지 8개에서 뽑은 유형을 모두 넣었어. 넘파이 문제는 import numpy as np를 가정해.</p>'+(S.history.length?'<h2>최근 기록</h2>'+S.history.map(h=>'<p>'+esc(h)+'</p>').join(''):'')
+const examNames=['15분 미니 모의고사','50분 전 범위 모의고사']
+const duration=[15,50]
+// Preserve attempts saved before the exam menu supported two separate drafts.
+S.exams??={}
+if(S.exam){
+ S.exams[S.exam.set]??=S.exam
+ delete S.exam
+ save()
 }
-function startExam(set){exam=S.exam={set,ans:{},pos:0,until:Date.now()+[15,50][set]*60000};save();displayExam()}
+const secondsLeft=attempt=>Math.max(0,Math.ceil((attempt.until-Date.now())/1000))
+const timeText=s=>Math.floor(s/60)+':'+String(s%60).padStart(2,'0')
+const answeredCount=attempt=>Object.values(attempt.ans).filter(x=>x.trim()).length
+function examPage(attempt){
+ exam=attempt
+ if(exam)return displayExam()
+ const rows=examNames.map((title,i)=>{
+  const saved=S.exams[i],total=sets[i].length
+  const info=saved?answeredCount(saved)+' / '+total+'문제 작성 · '+(saved.pos+1)+'번에서 저장':total+'문제 · '+(i?'평균 75초 · 객관식, 단답형, 합답형':'NotebookLM · 단답형, 합답형, 빈칸')
+  const action=saved?'<span class="resume" data-set="'+i+'"></span>':'<span class="start">시작하기</span>'
+  return btn(saved?'circle-play':'clipboard-check','<span><b>'+title+'</b><small>'+info+'</small></span>'+action+icon('chevron-right'),'startExam('+i+')','line exam-choice')
+ }).join('')
+ main.innerHTML='<h1>모의고사</h1><p class="lead">답안은 자동으로 저장돼. 목록에 돌아와도 시험 시간은 계속 흘러.</p>'+rows+
+  '<p class="note">넘파이 문제는 import numpy as np를 가정해. 제출하면 틀린 문제는 오답 노트에 담겨.</p>'+
+  (S.history.length?'<h2>최근 기록</h2>'+S.history.map(h=>'<p>'+esc(h)+'</p>').join(''):'')
+ const entries=main.querySelectorAll('.resume')
+ function updateTimes(){
+  let running=false
+  for(const entry of entries){
+   const s=secondsLeft(S.exams[entry.dataset.set])
+   entry.innerHTML=s?'이어 풀기<small>'+timeText(s)+' 남음</small>':'결과 확인<small>시간 종료</small>'
+   if(s)running=true
+  }
+  if(!running)clearInterval(clock)
+ }
+ if(entries.length){clock=setInterval(updateTimes,1000);updateTimes()}
+}
+function startExam(set){
+ if(!S.exams[set]){
+  S.exams[set]={set,ans:{},pos:0,until:Date.now()+duration[set]*60000}
+  save()
+ }
+ go('exam',S.exams[set])
+}
 function tick(){
- const s=Math.max(0,Math.ceil((exam.until-Date.now())/1000))
- $('#time').textContent=Math.floor(s/60)+':'+String(s%60).padStart(2,'0')
- if(!s)grade()
+ const s=secondsLeft(exam)
+ if(!s)return grade()
+ $('#time').textContent=timeText(s)
 }
 function displayExam(){
  clearInterval(clock)
- const list=sets[exam.set],q=list[exam.pos]
- main.innerHTML='<div class="between"><b>'+(exam.pos+1)+' / '+list.length+'</b><span id="time"></span></div><progress max="'+list.length+'" value="'+Object.values(exam.ans).filter(x=>x.trim()).length+'"></progress><h2>'+q.q+'</h2>'+codeView(q)+optionText(q)+'<form id="answerForm"><input id="answer" aria-label="시험 답안" maxlength="300" autocomplete="off" placeholder="답 입력" value="'+esc(exam.ans[q.id])+'"><button class="primary">'+(exam.pos===list.length-1?'제출 확인':'다음')+icon('arrow-right')+'</button></form><div id="sheet">'+list.map((l,i)=>btn('',i+1,'examTo('+i+')',i===exam.pos?'active':exam.ans[l.id]?.trim()?'done':'')).join('')+'</div>'+btn('check','제출하기','confirmExam()','soft')+'<p class="note">기기를 벗어나도 시간은 계속 흘러. 시간이 끝나면 입력한 답으로 채점해.</p>'
- $('#answer').oninput=e=>{exam.ans[q.id]=e.target.value;save();$('main progress').value=Object.values(exam.ans).filter(x=>x.trim()).length}
- $('#answerForm').onsubmit=e=>{e.preventDefault();if(exam.pos===list.length-1)confirmExam();else examTo(exam.pos+1)}
+ if(!secondsLeft(exam))return grade()
+ const list=sets[exam.set],q=list[exam.pos],last=exam.pos===list.length-1
+ const numbers=list.map((l,i)=>btn('',i+1,'examTo('+i+')',i===exam.pos?'active':exam.ans[l.id]?.trim()?'done':'')).join('')
+ const controls=questionPager(exam.pos?'examTo(exam.pos-1)':null,'advanceExam()',last?'제출 확인':'다음 문제',true)
+ main.innerHTML='<div class="between"><b>'+(exam.pos+1)+' / '+list.length+'</b><span role="timer" id="time"></span></div>'+
+  '<progress aria-label="작성한 답안 수" max="'+list.length+'" value="'+answeredCount(exam)+'"></progress><h2>'+esc(q.q)+'</h2>'+codeView(q)+optionText(q)+
+  '<form id="answerForm"><input id="answer" aria-label="시험 답안" maxlength="300" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="'+(last?'done':'next')+'" placeholder="답 입력" value="'+esc(exam.ans[q.id])+'"></form>'+
+  controls+'<div id="sheet">'+numbers+'</div>'+(last?'':btn('check','제출하기','confirmExam()','soft'))+
+  '<p class="note">목록에 돌아가도 답안은 저장되고 시간은 계속 흘러. 시간이 끝나면 입력한 답으로 채점해.</p>'
+ $('#sheet .active').setAttribute('aria-current','step')
+ $('#answer').oninput=e=>{
+  if(!secondsLeft(exam))return grade()
+  exam.ans[q.id]=e.target.value
+  save()
+  $('main progress').value=answeredCount(exam)
+ }
+ $('#answerForm').onsubmit=e=>{e.preventDefault();advanceExam()}
  clock=setInterval(tick,750);tick()
 }
-function examTo(i){exam.pos=i;save();displayExam();scrollTo(0,0);$('#answer')?.focus({preventScroll:true})}
+function advanceExam(){
+ if(exam.pos===sets[exam.set].length-1)return confirmExam()
+ examTo(exam.pos+1)
+}
+function examTo(i){
+ if(!sets[exam.set][i])return
+ const typing=document.activeElement===$('#answer')
+ exam.pos=i;save();displayExam();scrollTo(0,0)
+ if(typing||matchMedia('(pointer:fine)').matches)$('#answer')?.focus({preventScroll:true})
+}
 function confirmExam(){const n=sets[exam.set].filter(q=>!exam.ans[q.id]?.trim()).length;dialog('답안을 제출할까?','<p>'+(n?n+'문제가 비어 있어.':'모든 답이 입력됐어.')+'</p><div class="between">'+btn('','계속 풀기','pop.close()','soft')+btn('check','채점하기','grade()','primary')+'</div>')}
 function grade(){
- if(!S.exam)return
+ if(!exam||S.exams[exam.set]!==exam)return
  clearInterval(clock);pop.close();const list=sets[exam.set];let good=0
  let html=list.map((q,i)=>{
  let ans=exam.ans[q.id]?.trim()||'미응답',ok=correct(q,ans)
@@ -63,7 +122,7 @@ function grade(){
  else{good++;delete S.wrong[q.id]}
  return '<details '+(ok?'':'open')+'><summary>'+icon(ok?'circle-check':'circle-x')+(i+1)+'. '+q.title+(q.section?' · '+q.ch+'장 '+q.section:'')+'<small>'+(ok?'정답':'오답')+'</small></summary>'+q.q+codeView(q)+optionText(q)+'<p>내 답　'+esc(ans)+'<br>정답　'+esc(q.a[0])+'</p><p>'+esc(q.why)+'</p></details>'
  }).join('')
- S.history.unshift(new Date().toLocaleDateString('ko-KR')+'　'+[15,50][exam.set]+'분 연습　'+good+' / '+list.length);S.history=S.history.slice(0,10);delete S.exam;save()
+ S.history.unshift(new Date().toLocaleDateString('ko-KR')+'　'+duration[exam.set]+'분 연습　'+good+' / '+list.length);S.history=S.history.slice(0,10);delete S.exams[exam.set];save()
  main.innerHTML='<h1>'+list.length+'문제 중 '+good+'문제 정답</h1><p class="lead">틀린 문항을 열어 뒀어. 답을 다시 적어 보려면 오답 노트를 열어 봐.</p>'+btn('notebook-pen','오답 노트',"go('review')",'soft')+html;frame();scrollTo(0,0)
 }
 const labModes=['반복문','넘파이','리스트','코드 실행']
@@ -191,7 +250,9 @@ async function privateFile(k){
 }
 const supplied=location.hash.match(/^#unlock=([\w-]{43})$/)?.[1]
 if(supplied)history.replaceState(null,'',location.pathname)
-go('study')
+history.scrollRestoration='manual'
+window.addEventListener('popstate',e=>restorePage(e.state))
+restorePage(history.state)
 if(supplied||sessionStorage.getItem('one-line-private'))unlock(supplied||sessionStorage.getItem('one-line-private'),!!supplied)
 document.addEventListener('keydown',e=>{
  if(e.key==='Escape')document.body.classList.remove('drawer')

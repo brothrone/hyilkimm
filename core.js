@@ -23,13 +23,50 @@ function toggleSide(){
  if(matchMedia('(max-width:800px)').matches)document.body.classList.toggle('drawer')
  else {S.collapsed=!S.collapsed;save();frame()}
 }
+function pageHeader(q){
+ const menu=ib('panel-left','메뉴 열기','toggleSide()')
+ const course='<span class="course">AI프로그래밍기초</span><span class="course">'+icon('chevron-right')+'</span>'
+ const toc=btn('list','전체 목차','contents()','toc')
+ if(page==='exam'&&exam){
+  return '<div class="row">'+menu+btn('arrow-left','모의고사 목록',"go('exam')",'exam-back')+'</div>'+toc
+ }
+ if(page!=='study')return '<div class="row">'+menu+course+menus[page][1]+'</div>'+toc
+ const unit=chap(q.ch)
+ const counter=mode==='sheet'?'학습지 '+q.section:mode==='review'?'오답 복습':mode==='extra'?'추가 연습':'<b>'+(unit.indexOf(q)+1)+'</b> / '+unit.length
+ const chapter=btn('',q.ch+'장 '+names[q.ch]+icon('chevron-down'),'contents()','crumb')
+ return '<div class="row">'+menu+course+chapter+'</div><div class="row numbers">'+counter+'</div>'
+}
 function frame(){
  document.body.classList.toggle('closed',S.collapsed)
  $('#side').innerHTML='<div class="brand"><img src="mark.svg" alt="">Ai programming'+ib('panel-left','메뉴 접기','toggleSide()')+'</div><nav>'+Object.entries(menus).map(([n,[i,t]],index)=>(index===3?'<hr>':'')+btn(i,t+(n==='review'&&num(S.wrong)?'<small>'+num(S.wrong)+'</small>':''),"go('"+n+"')",(page==='study'&&mode==='sheet'?'sheets':page)===n?'active':'')).join('')+'</nav><div id="sidebottom"><div class="between">기본 학습 진도<span>'+num(S.correct)+' / '+lessons.length+'</span></div><progress max="'+lessons.length+'" value="'+num(S.correct)+'"></progress>'+btn('list-tree','전체 목차','contents()','full')+'</div>'
- const q=item||lessons[S.pos],here=page==='study',unit=chap(q.ch)
- $('header').innerHTML='<div class="row">'+ib('panel-left','메뉴 열기','toggleSide()')+'<span class="course">AI프로그래밍기초</span><span class="course">'+icon('chevron-right')+'</span>'+(here?btn('',q.ch+'장 '+names[q.ch]+icon('chevron-down'),'contents()','crumb'):menus[page][1])+'</div>'+(here?'<div class="row numbers">'+(mode==='sheet'?'학습지 '+q.section:mode==='review'?'오답 복습':mode==='extra'?'추가 연습':'<b>'+(unit.findIndex(x=>x.id===q.id)+1)+'</b> / '+unit.length)+(mode==='study'||mode==='sheet'?ib('chevron-left','이전 문제','step(-1)')+ib('chevron-right','다음 문제','step(1)'):ib('x','복습 닫기',"go('study')"))+'</div>':btn('list','목차','contents()'))
+ $('header').classList.toggle('exam-nav',page==='exam'&&!!exam)
+ $('header').innerHTML=pageHeader(item||lessons[S.pos])
 }
+// Keep one history entry per screen, never one per question or answer.
 function go(to,opts){
+ const current=history.state
+ if(to==='exam'&&!opts&&current?.attempt){
+  history.back()
+  return
+ }
+ const route={screen:to}
+ if(to==='exam'&&opts)route.attempt={set:opts.set,until:opts.until}
+ if(to==='study'&&opts)route.practice=opts
+ if(current?.screen&&(current.screen!==to||route.attempt))history.pushState(route,'')
+ else history.replaceState(route,'')
+ renderPage(to,opts)
+}
+function restorePage(route){
+ if(!route?.screen||!Object.hasOwn(menus,route.screen))return go('study')
+ if(route.attempt){
+  const saved=S.exams[route.attempt.set]
+  if(saved?.until===route.attempt.until)return renderPage('exam',saved)
+  // A stale Forward entry must never start or submit a second attempt.
+  history.replaceState({screen:'exam'},'')
+ }
+ renderPage(route.screen,route.practice)
+}
+function renderPage(to,opts){
  if(pop.open)pop.close()
  clearInterval(clock);clearInterval(playTimer);if(worker){worker.terminate();worker=null}
  document.body.classList.remove('drawer');page=to
@@ -52,17 +89,43 @@ function openDrill(id){
  if(!q)return go('sheets')
  S.lastSheet=id;save();go('study',{...q,sheet:true})
 }
+function questionPager(previous,next,label='다음 문제',primary=false){
+ const back=previous?btn('arrow-left','이전 문제',previous,'prev'):'<button class="prev" disabled>'+icon('arrow-left')+'이전 문제</button>'
+ return '<div class="between pager">'+back+btn('',label+icon('arrow-right'),next,primary?'next primary':'next')+'</div>'
+}
+let reviewQueue=[]
+function studyPager(){
+ let first,last,exit
+ if(mode==='review'){
+  if(!reviewQueue.some(q=>q.id===item.id))reviewQueue=Object.values(S.wrong).map(v=>v.q)
+  first=item.id===reviewQueue[0]?.id
+  last=item.id===reviewQueue.at(-1)?.id
+  exit='오답 노트'
+ }else if(mode==='sheet'||item.parentSheet){
+  const id=item.parentSheet||item.id
+  first=id===drills[0].id;last=id===drills.at(-1).id;exit='학습지 목록'
+ }else{
+  first=S.pos===0;last=S.pos===lessons.length-1;exit='전체 목차'
+ }
+ return questionPager(first?null:'step(-1)','step(1)',last?exit:'다음 문제',answered)
+}
 function step(n){
- if(mode==='sheet'){openDrill(item.id+n);$('#answer')?.focus({preventScroll:true});return}
- if(mode==='extra'&&item.parentSheet)return openDrill(item.parentSheet+n)
- if(mode==='review'){let next=Object.values(S.wrong).find(v=>v.q.id!==item.id);return next?go('study',next.q):go('review')}
- if(S.pos+n>=lessons.length||S.pos+n<0)return contents()
- jump(S.pos+n);$('#answer')?.focus({preventScroll:true})
+ if(mode==='review'){
+  const next=reviewQueue[reviewQueue.findIndex(q=>q.id===item.id)+n]
+  if(!next)return go('review')
+  go('study',next)
+ }else if(mode==='sheet'||item.parentSheet)openDrill((item.parentSheet||item.id)+n)
+ else{
+  if(!lessons[S.pos+n])return contents()
+  jump(S.pos+n)
+ }
+ if(matchMedia('(pointer:fine)').matches)$('#answer')?.focus({preventScroll:true})
 }
 function contents(){
  document.body.classList.remove('drawer')
- const sel=lessons[S.pos].ch
+ const sel=page==='study'?item.ch:null
  dialog('전체 목차',names.slice(1).map((name,i)=>'<details '+(sel===i+1?'open':'')+'><summary><span class="number">'+(i+1)+'</span>'+name+'<small>'+count(i+1)+' / '+chap(i+1).length+'</small>'+icon('chevron-down')+'</summary>'+chap(i+1).map(t=>btn(S.correct[t.id]?'circle-check':t.id===S.pos?'circle-play':'pencil-line',t.title,'jump('+t.id+')',t.id===S.pos?'current':'')).join('')+'<p class="note">'+refs[i+1]+'</p></details>').join(''))
+ if(page==='exam'&&exam)pop.querySelector('.dialogbody').insertAdjacentHTML('afterbegin',btn('arrow-left','모의고사 목록',"go('exam')",'soft'))
  const open=pop.querySelector('details[open]');if(open)pop.scrollTop=Math.max(0,open.offsetTop-96)
 }
 const aliases={tuple:'튜플',list:'리스트',dict:'딕셔너리',set:'집합',array:'배열',class:'클래스',int:'정수',float:'실수',str:'문자열',넘파이:'배열',numpy:'배열',step:'range',스텝:'range',레인지:'range',인덱싱:'인덱스',파라미터:'매개변수',인수:'인자',메소드:'메서드',return문:'return',반복문:'for와 in',i:'변수',불리언:'비교 연산자',불변:'튜플',파이썬:'인터프리터',루프:'for','//':'나눗셈','%':'나머지','@':'행렬 곱',축:'axis',쉐이프:'shape',쉐입:'shape',어펜드:'append',익스텐드:'extend',프린트:'print',elif:'if와 elif',if:'조건문'}
@@ -102,6 +165,7 @@ function study(){
  const q=item
  main.innerHTML='<section class="intro">'+(mode==='sheet'?btn('arrow-left','학습지 목록',"go('sheets')",'back'):mode!=='study'?btn('arrow-left' ,'본 학습으로','go(\'study\')','back'):'')+'<h1>'+esc(q.title)+'</h1><p class="lead">'+esc(q.desc||'전에 헷갈린 문제야. 답을 보지 않고 다시 떠올려 보자.')+'</p>'+(q.id===22?jumpLine():q.ex?'<div class="example">'+esc(q.ex)+'</div>':'')+'</section><section class="problem"><h2>'+esc(q.q)+'</h2>'+codeView(q,true)+optionText(q)+'<div id="log" aria-live="polite"></div><div id="reply"></div></section>'
  $('#reply').innerHTML='<form id="answerForm"><input id="answer" maxlength="500" aria-label="답 또는 질문" placeholder="답을 쓰거나 궁금한 걸 물어봐" autocomplete="off" autocapitalize="off" spellcheck="false"><button type="submit" class="primary">보내기'+icon('corner-down-left')+'</button></form><div class="between helpbar"><div class="row">'+btn('lightbulb','힌트','hint()')+btn('book-open','용어 보기','dictionaryHere()')+'</div>'+btn('eye','풀이 보기','reveal()')+'</div>'
+ $('#reply').insertAdjacentHTML('beforeend',studyPager())
  const a=$('#answer');a.value=S.drafts[item.id]||''
  a.oninput=()=>{S.drafts[item.id]=a.value;save()};$('#answerForm').onsubmit=e=>{e.preventDefault();if(a.value.trim())send(a.value.trim());else a.focus()}
 }
@@ -206,7 +270,7 @@ function send(v){
 }
 function reveal(){if(answered)return;let q=item;S.help[q.id]=1;remember(q,S.wrong[q.id]?.v||'풀이 확인');say('guide','<b>정답</b> <code>'+esc(q.a[0])+'</code><p>'+esc(q.why)+'</p>');finishQ()}
 function finishQ(){answered=true;delete S.drafts[item.id];save();frame()
- $('#reply').innerHTML='<div class="between actions">'+btn('rotate-ccw',rangeInfo(item)?'비슷한 문제':'다시 풀기','again()','soft')+btn('',(mode==='review'?'복습 계속':mode==='sheet'?(item.id===drills.at(-1).id?'학습지 목록':'다음 문제'):S.pos===lessons.length-1?'전체 목차':'다음 문제')+icon('arrow-right'),'step(1)','primary')+'</div>'+rowTerms(item)
+ $('#reply').innerHTML='<div class="between actions">'+btn('rotate-ccw',rangeInfo(item)?'비슷한 문제':'다시 풀기','again()','soft')+rowTerms(item)+'</div>'+studyPager()
  $('#reply .primary').focus({preventScroll:true});$('#reply').scrollIntoView({block:'nearest'})
 }
 function again(){let q=item,m=rangeInfo(q)
@@ -217,4 +281,4 @@ function again(){let q=item,m=rangeInfo(q)
  const vals=Array.from({length:len},(_,i)=>start+d*i)
  go('study',{...q,sheet:false,parentSheet:q.sheet?q.id:q.parentSheet,id:'r'+start+'_'+stop+'_'+d,title:'range 한 번 더',desc:'시작은 포함하고 끝은 제외해. 세 번째 숫자만큼 움직여.',extra:true,ex:'',code:'for i in range('+[start,stop,d].join(', ')+'):\n    print(i)',a:[vals.join(' ')],why:'첫 값 '+start+'에서 간격 '+d+'로 이동해. 마지막 값은 '+vals.at(-1)+'이야.'})
 }
-function review(){const rows=Object.entries(S.wrong);main.innerHTML='<h1>오답 노트</h1><p class="lead">'+(rows.length?'헷갈린 '+rows.length+'문제야. 다시 맞히면 목록에서 빠져.':'아직 다시 풀 문제가 없어. 틀리거나 풀이를 먼저 본 문제를 여기 모아 둘게.')+'</p>'+rows.map(([id,{q,v}])=>btn('rotate-ccw','<span><b>'+q.ch+'장 · '+esc(q.title)+'</b><small>내 답　'+esc(v)+'</small></span>'+icon('arrow-right'),"go('study', S.wrong["+JSON.stringify(id)+"].q)",'line')).join('')+btn('arrow-right','학습 이어가기',"go('study')",'soft')}
+function review(){const rows=Object.entries(S.wrong);reviewQueue=rows.map(([,v])=>v.q);main.innerHTML='<h1>오답 노트</h1><p class="lead">'+(rows.length?'헷갈린 '+rows.length+'문제야. 다시 맞히면 목록에서 빠져.':'아직 다시 풀 문제가 없어. 틀리거나 풀이를 먼저 본 문제를 여기 모아 둘게.')+'</p>'+rows.map(([id,{q,v}])=>btn('rotate-ccw','<span><b>'+q.ch+'장 · '+esc(q.title)+'</b><small>내 답　'+esc(v)+'</small></span>'+icon('arrow-right'),"go('study', S.wrong["+JSON.stringify(id)+"].q)",'line')).join('')+btn('arrow-right','학습 이어가기',"go('study')",'soft')}
