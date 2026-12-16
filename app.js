@@ -1,3 +1,4 @@
+// Kept for people resuming an in-progress fixed exam from an older version.
 const tests=[
 [1,'파이썬을 대화창에서 실행하는 방식은?','인터프리터 방식/문서 편집 방식/파일 압축 방식/수동 정렬 방식','1','대화창에서 한 줄씩 입력한 코드를 실행할 수 있어.'],
 [2,'옳은 설명을 모두 골라 봐.','input()의 결과는 문자열이다./0.1+0.2 == 0.3 은 True다./문자열에 3을 곱하면 세 번 반복된다./10 // 4는 2.5다.','ㄱㄷ','부동소수점 오차가 있고 정수끼리 //는 내림한 몫만 줘.'],
@@ -29,11 +30,22 @@ const extraExam=[
 ].map(([ch,code,a,why],i)=>({ch,title:names[ch],code,q:'출력을 순서대로 써 봐.',a:[a],why,id:3000+i}))
 const applied=['2:B','2:D3','3:2-4','3:3-2','4:B3','4:B4','4:C2','5:B3','5:D','6:C3','6:C4-2','7:2','10:6','12:4','12:6'].map((key,i)=>{
  const q=drills.find(q=>q.ch+':'+q.section===key)
- return {...q,id:5000+i}
+ return {...q,id:5000+i,drillId:q.id}
 })
-const sets=[mock,tests.flatMap((t,i)=>[t,extraExam[i],applied[i],i===5?applied[13]:i===11?applied[14]:null]).filter(Boolean)]
+const legacyFull=tests.flatMap((t,i)=>[t,extraExam[i],applied[i],i===5?applied[13]:i===11?applied[14]:null]).filter(Boolean)
+const legacyDrills=applied.map(q=>q.drillId)
+const examLength=set=>set===0?mock.length:fullLength
+function questionsFor(attempt){
+ if(attempt.set===0)return mock
+ return attempt.ids?attempt.ids.map(id=>worksheetById.get(id)):legacyFull
+}
+function retireExam(set){
+ if(set===1)S.previousFull=S.exams[set].ids||legacyDrills
+ delete S.exams[set]
+ save()
+}
 const optionText=q=>q.opts?.length?'<div class="opts">'+q.opts.map((o,i)=>'<p>'+(q.multi?'ㄱㄴㄷㄹ'[i]:i+1)+'　'+esc(o)+'</p>').join('')+'</div><small>'+(q.multi?'기호를 모두 입력해 줘. 예) ㄱ ㄴ':'번호 하나를 입력해 줘.')+'</small>':''
-const examNames=['15분 미니 모의고사','50분 전 범위 모의고사']
+const examNames=['15분 미니 모의고사','50분 학습지 모의고사']
 const duration=[15,50]
 // Only the open, visible test has a running clock. Stored attempts are frozen.
 S.exams??={}
@@ -73,20 +85,25 @@ function examPage({attempt,run=false}={}){
   return showPaused()
  }
  const rows=examNames.map((title,i)=>{
-  const saved=S.exams[i],total=sets[i].length
-  const info=saved?answeredCount(saved)+' / '+total+'문제 작성 · '+(saved.pos+1)+'번에서 저장':total+'문제 · '+(i?'평균 75초 · 객관식, 단답형, 합답형':'NotebookLM · 단답형, 합답형, 빈칸')
+  const saved=S.exams[i],total=examLength(i)
+  const info=saved?answeredCount(saved)+' / '+total+'문제 작성 · '+(saved.pos+1)+'번에서 저장':total+'문제 · '+(i?'학습지 8개에서 5문제씩 무작위 출제':'NotebookLM · 단답형, 합답형, 빈칸')
   const status=saved?.remainingMs?'이어 풀기<small>'+timeText(saved.remainingMs)+' 남음</small>':'결과 확인<small>시간 종료</small>'
   const action=saved?'<span class="resume">'+status+'</span>':'<span class="start">시작하기</span>'
   const open=btn(saved?'circle-play':'clipboard-check','<span><b>'+title+'</b><small>'+info+'</small></span>'+action+icon('chevron-right'),'startExam('+i+')','line exam-choice')
   return '<div class="exam-row">'+open+(saved?resetButton(i):'')+'</div>'
  }).join('')
  main.innerHTML='<h1>모의고사</h1><p class="lead">시험을 나가면 시간이 멈춰. ‘이어 풀기’를 누르면 풀던 문제로 돌아가.</p>'+rows+
-  '<p class="note">넘파이 문제는 import numpy as np를 가정해. 제출하면 틀린 문제는 오답 노트에 담겨.</p>'+
+  '<p class="note">50분 시험은 단답형 24문제, 객관식 8문제, 합답형 8문제로 구성돼. 새로 시작하면 직전 시험의 문제는 제외해. 넘파이 문제는 import numpy as np를 가정해.</p>'+
   (S.history.length?'<h2>최근 기록</h2>'+S.history.map(h=>'<p>'+esc(h)+'</p>').join(''):'')
 }
 function startExam(set){
  if(!S.exams[set]){
-  S.exams[set]={set,id:crypto.randomUUID(),ans:{},pos:0,remainingMs:duration[set]*60000}
+  const attempt={set,id:crypto.randomUUID(),ans:{},pos:0,remainingMs:duration[set]*60000}
+  if(set===1){
+   const prior=S.previousFull??(S.history.some(h=>h.includes('50분 연습'))?legacyDrills:[])
+   attempt.ids=drawFullExam(prior)
+  }
+  S.exams[set]=attempt
   save()
  }
  go('exam',{attempt:S.exams[set],run:true})
@@ -107,7 +124,7 @@ function pauseExam(show=true){
 }
 function showPaused(){
  if(pop.open)pop.close()
- main.innerHTML='<section class="paused"><p>'+examNames[exam.set]+' · '+(exam.pos+1)+' / '+sets[exam.set].length+'문제</p>'+
+ main.innerHTML='<section class="paused"><p>'+examNames[exam.set]+' · '+(exam.pos+1)+' / '+examLength(exam.set)+'문제</p>'+
   '<h1>일시정지</h1><p class="remaining">남은 시간 <b id="time">'+timeText(exam.remainingMs)+'</b></p>'+
   '<div class="row">'+btn('play','이어 풀기','resumeExam()','primary')+resetButton(exam.set)+'</div></section>'
  scrollTo(0,0)
@@ -133,13 +150,13 @@ function confirmReset(set){
  if(S.exams[set]!==attempt)return
  dialog('이 모의고사를 초기화할까?',
   '<p><b>'+examNames[set]+'</b>의 답안과 풀이 시간을 지우고 목록으로 돌아가. 다시 시작하면 1번부터 '+duration[set]+'분 동안 풀 수 있어.</p>'+
+  (set===1?'<p>다음 시험은 방금 풀던 문제를 빼고 각 학습지에서 5문제씩 새로 뽑아.</p>':'')+
   '<p>다른 시험의 진도와 제출 기록, 오답 노트는 그대로 남아.</p>'+
   '<div class="between actions">'+btn('','취소','pop.close()','soft')+btn('rotate-ccw','초기화하기','resetExam('+set+')','primary')+'</div>')
 }
 function resetExam(set){
  if(!S.exams[set])return
- delete S.exams[set]
- save()
+ retireExam(set)
  pop.close()
  go('exam')
  toast(examNames[set]+'를 초기화했어.')
@@ -150,7 +167,7 @@ function displayExam(){
  if(!runningExam())return
  clearTimeout(clock)
  if(!leftNow())return grade()
- const list=sets[exam.set],q=list[exam.pos],last=exam.pos===list.length-1
+ const list=questionsFor(exam),q=list[exam.pos],last=exam.pos===list.length-1
  const numbers=list.map((l,i)=>btn('',i+1,'examTo('+i+')',i===exam.pos?'active':exam.ans[l.id]?.trim()?'done':'')).join('')
  const controls=questionPager(exam.pos?'examTo(exam.pos-1)':null,'advanceExam()',last?'제출 확인':'다음 문제',true)
  main.innerHTML='<div class="between"><b>'+(exam.pos+1)+' / '+list.length+'</b><div class="row timer-controls"><span role="timer" id="time"></span>'+btn('pause','일시정지','pauseExam()','soft')+'</div></div>'+
@@ -171,28 +188,28 @@ function displayExam(){
  tick()
 }
 function advanceExam(){
- if(exam.pos===sets[exam.set].length-1)return confirmExam()
+ if(exam.pos===examLength(exam.set)-1)return confirmExam()
  examTo(exam.pos+1)
 }
 function examTo(i){
- if(!runningExam()||!sets[exam.set][i])return
+ if(!runningExam()||!Number.isInteger(i)||i<0||i>=examLength(exam.set))return
  exam.remainingMs=leftNow()
  const typing=document.activeElement===$('#answer')
  exam.pos=i;save();displayExam();scrollTo(0,0)
  if(typing||matchMedia('(pointer:fine)').matches)$('#answer')?.focus({preventScroll:true})
 }
-function confirmExam(){const n=sets[exam.set].filter(q=>!exam.ans[q.id]?.trim()).length;dialog('답안을 제출할까?','<p>'+(n?n+'문제가 비어 있어.':'모든 답이 입력됐어.')+'</p><div class="between">'+btn('','계속 풀기','pop.close()','soft')+btn('check','채점하기','grade()','primary')+'</div>')}
+function confirmExam(){const n=questionsFor(exam).filter(q=>!exam.ans[q.id]?.trim()).length;dialog('답안을 제출할까?','<p>'+(n?n+'문제가 비어 있어.':'모든 답이 입력됐어.')+'</p><div class="between">'+btn('','계속 풀기','pop.close()','soft')+btn('check','채점하기','grade()','primary')+'</div>')}
 function grade(){
  if(!isCurrentExam())return
- stopClock();pop.close();const list=sets[exam.set];let good=0
+ stopClock();pop.close();const list=questionsFor(exam);let good=0
  let html=list.map((q,i)=>{
  let ans=exam.ans[q.id]?.trim()||'미응답',ok=correct(q,ans)
  if(!ok)remember({...q,tags:q.tags||chap(q.ch)[0].tags,desc:q.desc||'시험에서 틀린 문제야. 이번에는 시간을 재지 않고 풀어 보자.'},ans)
  else{good++;delete S.wrong[q.id]}
  return '<details '+(ok?'':'open')+'><summary>'+icon(ok?'circle-check':'circle-x')+(i+1)+'. '+q.title+(q.section?' · '+q.ch+'장 '+q.section:'')+'<small>'+(ok?'정답':'오답')+'</small></summary>'+q.q+codeView(q)+optionText(q)+'<p>내 답　'+esc(ans)+'<br>정답　'+esc(q.a[0])+'</p><p>'+esc(q.why)+'</p></details>'
  }).join('')
- S.history.unshift(new Date().toLocaleDateString('ko-KR')+'　'+duration[exam.set]+'분 연습　'+good+' / '+list.length);S.history=S.history.slice(0,10);delete S.exams[exam.set];save()
- main.innerHTML='<h1>'+list.length+'문제 중 '+good+'문제 정답</h1><p class="lead">틀린 문항을 열어 뒀어. 답을 다시 적어 보려면 오답 노트를 열어 봐.</p>'+btn('notebook-pen','오답 노트',"go('review')",'soft')+html;frame();scrollTo(0,0)
+ S.history.unshift(new Date().toLocaleDateString('ko-KR')+'　'+duration[exam.set]+'분 연습　'+good+' / '+list.length);S.history=S.history.slice(0,10);retireExam(exam.set)
+ main.innerHTML='<h1>'+list.length+'문제 중 '+good+'문제 정답</h1><p class="lead">문항을 누르면 답과 해설을 확인할 수 있어.</p>'+'<div class="row shortcuts">'+btn('notebook-pen','오답 노트',"go('review')",'soft')+(exam.set===1?btn('refresh-cw','새 40문제 풀기','startExam(1)','primary'):'')+'</div>'+html;frame();scrollTo(0,0)
 }
 const labModes=['반복문','넘파이','리스트','코드 실행']
 function lab(code){
@@ -269,7 +286,7 @@ function shelf(i){
  resource('book-open','간식 상자에 몇 칸이 늘었지?','리스트 연산 만화',"visual('comic')")+
  resource('list-tree','장별 개념 지도','주제를 눌러 해당 문제로 이동','tree()'):
  refLinks?'<div class="between"><h2>내 파일</h2>'+btn('lock-keyhole','다시 잠그기','lock()')+'</div>'+Object.entries(privateNames).map(([k,v])=>resource(k==='deep'?'headphones':'file-text',v,k==='deep'?'M4A':isSheet(k)?'DOCX':k==='mock'?'TXT':'PDF',"privateFile('"+k+"')")).join('')+'<h2>NotebookLM 바로가기</h2><p class="note">원본 노트북에 접근할 수 있는 Google 계정으로 열려. 모의고사 11번은 점 5개, 구간 4개로 읽어 줘.</p>'+Object.entries(nbNames).map(([k,t])=>'<a class="line" target="_blank" rel="noopener noreferrer" href="'+esc(refLinks[k])+'">'+icon('external-link')+t+'</a>').join(''):
- '<h2>개인 자료 열기</h2><p>이름이 포함된 PDF와 학습지, 대화 원본, NotebookLM 링크는 잠겨 있어. 다운로드 폴더에서 <b>Ai programming_개인자료_열기.html</b>을 아래에 선택해 줘.</p><label class="filepick">'+icon('lock-keyhole')+'개인 자료 파일 선택<input type="file" accept=".html" onchange="readKey(this)"></label><p class="note">파일은 이 기기에서만 읽어. 전용 파일을 직접 열고 버튼을 눌러 접속해도 돼.</p>'
+ '<h2>개인 자료 열기</h2><p>모의고사와 학습지 연습은 누구나 이용할 수 있어. 개인 원본과 NotebookLM 링크는 전용 파일이 있어야 열려.</p><p>본인 소유의 <b>Ai programming_개인자료_열기.html</b> 파일을 선택해 줘.</p><label class="filepick">'+icon('lock-keyhole')+'개인 자료 파일 선택<input type="file" accept=".html" onchange="readKey(this)"></label><p class="note">전용 파일은 이 기기에서만 읽어. 친구에게는 홈의 ‘링크 공유’로 공개 주소만 보내 줘.</p>'
 }
 const audioTopics=[[0,'두 줄의 배열'],[40,'축별 평균'],[72,'곱셈과 linspace'],[118,'검산'],[147,'조건문'],[183,'range와 슬라이싱'],[206,'반복문'],[249,'함수'],[286,'리스트'],[337,'튜플'],[372,'딕셔너리와 집합'],[388,'난수와 파일'],[432,'리스트와 배열'],[456,'평균 계산'],[516,'행렬 곱'],[554,'마지막 복습']]
 function listen(k,url=''){

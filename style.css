@@ -120,6 +120,10 @@ dialog::backdrop,#shade{background:rgb(42 34 25 / .32)}
 body:has(dialog[open]){overflow:hidden}
 .dialogtop{position:sticky;top:0;background:white;border-bottom:1px solid var(--edge);padding:16px 24px;z-index:3}
 .dialogbody{padding:12px 24px 28px}
+#public-link{width:100%;margin-top:6px;border:1px solid var(--edge);border-radius:8px;font-size:16px;background:var(--light)}
+@media(max-width:359px){#public-link{font-size:14px;padding-inline:8px}}
+#copy-status{color:var(--accent)}
+.dialogbody label[for=public-link]{font-size:14px;color:var(--sub)}
 details{border-bottom:1px solid var(--edge);padding:8px 0}
 details button{width:100%;justify-content:start}
 summary{list-style:none;cursor:pointer;padding:8px 0;gap:12px}

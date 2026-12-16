@@ -1,7 +1,7 @@
 'use strict'
 const $=s=>document.querySelector(s), main=$('main'),pop=$('#popup')
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
-const icon=n=>'<svg class="icon" aria-hidden="true"><use href="icons.svg#i-'+n+'"></use></svg>'
+const icon=n=>'<svg class="icon" aria-hidden="true"><use href="icons.svg?v=7#i-'+n+'"></use></svg>'
 const btn=(name,label,fn,cls='')=>'<button class="'+cls+'" onclick="'+esc(fn)+'">'+(name?icon(name):'')+label+'</button>'
 const ib=(name,title,fn)=>'<button class="only" title="'+title+'" aria-label="'+title+'" onclick="'+esc(fn)+'">'+icon(name)+'</button>'
 const kstore='one-line-py-02'
@@ -26,6 +26,24 @@ function toggleSide(){
 function homeButton(compact=false){
  return '<button class="home-link'+(compact?' compact':'')+'" aria-label="Ai programming 홈" title="홈으로 이동" onclick="go(\'home\')"><img src="mark.svg" alt="">'+(compact?'':'Ai programming')+'</button>'
 }
+// Never copy the current URL. A private launch may contain an unlock fragment.
+const publicStudyURL='https://brothrone.github.io/hyilkimm/'
+function shareSite(){
+ dialog('친구와 공유하기',
+  '<p>친구는 자기 브라우저에서 새 문제를 받아. 네 답안, 학습 기록과 개인 자료는 링크에 포함되지 않아.</p>'+
+  '<label for="public-link">공개 링크</label><input id="public-link" readonly value="'+publicStudyURL+'" onclick="this.select()">'+
+  '<div class="between actions"><small id="copy-status" role="status"></small>'+btn('copy','링크 복사','copySiteLink()','primary')+'</div>')
+}
+async function copySiteLink(){
+ const status=$('#copy-status'),field=$('#public-link')
+ try{
+  await navigator.clipboard.writeText(publicStudyURL)
+  status.textContent='복사했어. 채팅에 붙여 넣어 봐.'
+ }catch{
+  field.focus();field.select()
+  status.textContent='선택한 주소를 직접 복사해 줘.'
+ }
+}
 function homePage(){
  const current=lessons[S.pos]
  const next=S.correct[current.id]?lessons.find(q=>q.id>S.pos&&!S.correct[q.id])||lessons.find(q=>!S.correct[q.id])||current:current
@@ -41,7 +59,7 @@ function homePage(){
   (paused?'<h2>저장한 모의고사</h2>'+paused:'')+
   '<h2>연습과 복습</h2>'+
   resource('file-text','학습지 연습','학습지 8개 · '+num(S.sheetDone)+' / '+drills.length+'문제 완료',"go('sheets')")+
-  resource('clipboard-check','모의고사','15분 미니 시험과 50분 전 범위 시험',"go('exam')")+
+  resource('clipboard-check','모의고사','15분 미니 시험과 50분 학습지 랜덤 40제',"go('exam')")+
   resource('notebook-pen','오답 노트',num(S.wrong)?'다시 풀 문제 '+num(S.wrong)+'개':'틀린 문제와 풀이를 확인한 문제',"go('review')")+
   resource('library','자료실','오디오 · 영상 · 플래시카드 · 학습지 원본',"go('library')")
  selectChapter(next.ch,next)
@@ -57,7 +75,7 @@ function pageHeader(q){
  const menu=ib('panel-left','메뉴 열기','toggleSide()')+homeButton(true)
  const course='<span class="course">AI프로그래밍기초</span><span class="course">'+icon('chevron-right')+'</span>'
  const toc=btn('list','전체 목차','contents()','toc')
- if(page==='home')return '<div class="row">'+menu+'홈</div>'+toc
+ if(page==='home')return '<div class="row">'+menu+'홈</div><div class="row">'+btn('share-2','링크 공유','shareSite()','toc')+toc+'</div>'
  if(page==='exam'&&exam){
   return '<div class="row">'+menu+btn('arrow-left','모의고사 목록',"go('exam')",'exam-back')+'</div>'+toc
  }
@@ -92,7 +110,10 @@ function go(to,opts){
   route.fromExamList=current?.screen==='exam'&&!current.attempt
  }
  if(to==='study'&&opts)route.practice=opts
- if(current?.screen&&(current.screen!==to||route.attempt))history.pushState(route,'')
+ if(route.attempt&&current?.attempt){
+  route.fromExamList=current.fromExamList
+  history.replaceState(route,'')
+ }else if(current?.screen&&(current.screen!==to||route.attempt))history.pushState(route,'')
  else history.replaceState(route,'')
  renderPage(to,opts)
 }
