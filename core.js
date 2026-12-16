@@ -45,7 +45,7 @@ function sheetHome(){
  main.innerHTML='<h1>학습지 연습</h1><p class="lead">PLATO 학습지 8개를 짧은 문제로 나눴어. 원본과 대조할 때는 문항 번호를 봐.</p><div class="between"><b>'+num(S.sheetDone)+' / '+drills.length+'문제</b>'+btn('arrow-right',next?next.ch+'장 '+next.section+' '+(last?'이어 풀기':'시작하기'):'처음부터 풀기','openDrill('+(next||drills[0]).id+')','primary')+'</div><progress max="'+drills.length+'" value="'+num(S.sheetDone)+'"></progress>'+[...new Set(drills.map(q=>q.ch))].map(ch=>{
  const list=drills.filter(q=>q.ch===ch)
  return '<details '+(last?.ch===ch?'open':'')+'><summary><span class="number">'+ch+'</span>'+names[ch]+'<small>'+list.filter(q=>S.sheetDone[q.id]).length+' / '+list.length+'</small>'+icon('chevron-down')+'</summary>'+list.map(q=>btn(S.sheetDone[q.id]?'circle-check':'pencil-line',q.section+'　'+q.title,'openDrill('+q.id+')')).join('')+'</details>'
- }).join('')+btn('file-text','학습지 원본 열기',"go('library');shelf(2)",'soft')
+ }).join('')+'<div class="row shortcuts"><a class="soft out" href="assets/workbook.pdf" target="_blank" rel="noopener">'+icon('file-text')+'핵심 40제 PDF</a>'+btn('file-text','학습지 원본 열기',"go('library');shelf(2)",'soft')+'</div>'
 }
 function openDrill(id){
  const q=drills[id-4000]
