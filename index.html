@@ -1,64 +1,22 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="ko">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="robots" content="noindex">
-  <meta name="theme-color" content="#f5f4ef">
-  <title>팀 메모 · 카고메 카메라 마운트</title>
-  <link rel="stylesheet" href="team-memo.css">
-  <script defer src="shared-files.js"></script>
-  <script defer src="team-memo.js"></script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#fdfcf9">
+<title>한줄 파이썬 · AI프로그래밍기초</title>
+<link rel="icon" href="mark.svg">
+<link rel="preload" href="assets/Pretendard.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+<script defer src="data.js"></script>
+<script defer src="core.js"></script>
+
+<script defer src="app.js"></script>
 </head>
 <body>
-  <header class="mast">
-    <div class="project"><span class="stamp" aria-hidden="true">✳</span>카고메 카메라 마운트</div>
-    <button id="share" type="button">주소 복사</button>
-  </header>
-  <main>
-    <div class="page-head">
-      <h1>팀 메모장</h1>
-      <button id="references" aria-expanded="false" aria-controls="uploads" type="button">자료 함께 보기</button>
-    </div>
-    <div class="workspace">
-      <section class="paper" aria-labelledby="memo-title">
-        <div class="bar">
-          <h2 id="memo-title">공동 메모</h2>
-          <div class="controls">
-            <a class="edit-button" id="open" href="https://pad.nixnet.services/52pFcc5PT7eMKQgNOdLOwA?edit" target="_blank" rel="noopener noreferrer">함께 편집 ↗</a>
-            <label class="zoom-label"><span class="sr">메모 글자 크기</span>
-              <select id="zoom" aria-label="메모 글자 크기">
-                <option value="0.9">90%</option><option value="1" selected>100%</option>
-                <option value="1.15">115%</option><option value="1.3">130%</option><option value="1.5">150%</option>
-              </select>
-            </label>
-            <button id="focus" type="button" aria-pressed="false">집중 보기</button>
-          </div>
-        </div>
-        <div class="canvas">
-          <div class="note-preview" id="memo-preview" data-note="52pFcc5PT7eMKQgNOdLOwA">메모를 불러오는 중…</div>
-        </div>
-        <div class="paper-foot">
-          <a href="https://annuel.framapad.org/p/hyilkimm-kagome-team-notes-ad9d61/timeslider" target="_blank" rel="noopener noreferrer">이전 편집 기록 ↗</a>
-          <a href="https://pad.nixnet.services/52pFcc5PT7eMKQgNOdLOwA/download">메모 내려받기</a>
-
-        </div>
-      </section>
-      <aside class="resources" id="uploads" hidden aria-labelledby="files-title">
-        <div class="resources-head"><h2 id="files-title">공유 자료</h2><button id="close-files" type="button" aria-label="공유 자료 닫기">닫기</button></div>
-        <section class="files">
-          <div class="row"><h3>공유 파일</h3><label class="file-button">파일 올리기<input id="upload" type="file" multiple></label></div>
-          <p class="file-help">임시 보관한 파일은 표시된 만료일까지 받을 수 있습니다.</p>
-          <p id="upload-status" role="status"></p><ul id="file-list" aria-label="공유된 파일"></ul><p id="file-status" role="status"></p>
-        </section>
-        <section class="links">
-          <div class="link-head"><h3>자료 링크</h3><a href="https://pad.nixnet.services/SKTqg4RGRg2eQ6GLN6ODXA?edit" target="_blank" rel="noopener noreferrer">링크 편집 ↗</a></div>
-          <div class="note-preview" id="reference-editor" data-note="SKTqg4RGRg2eQ6GLN6ODXA">자료 링크를 불러오는 중…</div>
-        </section>
-      </aside>
-    </div>
-  </main>
-  <footer><a href="apdl-home.html">전산구조해석 자료 ↗</a></footer>
-  <span id="feedback" class="sr" role="status"></span>
-</body>
-</html>
+<aside id="side"></aside><div id="shade" onclick="toggleSide()"></div>
+<div id="desk"><header></header><main></main></div>
+<dialog id="popup"></dialog><div id="toast" role="status"></div>
+<noscript>자바스크립트를 켜고 다시 열어 줘.</noscript>
+</body></html>
