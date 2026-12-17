@@ -10,6 +10,30 @@ const save=()=>{try{localStorage.setItem(kstore,JSON.stringify(S))}catch{toast('
 let page='study',mode='study',item,answered=false,clock=null,cardNo=0,worker=null,playTimer,navTimer,toastTimer,exam
 const menus={study:['book-open','한 문제씩'],sheets:['file-text','학습지 연습'],review:['notebook-pen','오답 노트'],dict:['book-open-text','용어 사전'],lab:['square-terminal','실습실'],exam:['clipboard-check','모의고사'],library:['library','자료실']}
 const chap=c=>lessons.filter(x=>x.ch===c),num=o=>Object.keys(o).length,count=c=>chap(c).filter(q=>S.correct[q.id]).length
+// IDs are stable across syllabus changes. Navigation follows the order in data.js.
+const studyChapters=[...new Set(lessons.map(q=>q.ch))]
+const lessonById=new Map(lessons.map(q=>[q.id,q]))
+const drillById=new Map(drills.map(q=>[q.id,q]))
+// Match the printed worksheet numbering, starting with NumPy and classes.
+const workbook=[4000,4001,4005,4006,4010,4012,4015,4017,4018,4019,
+ 4022,4023,4027,4029,4032,4033,4035,4038,4042,4043,
+ 4048,4050,4053,4055,4057,4059,4061,4063,4065,4066,
+ 4075,4076,4072,4078,4071,4081,4085,4090,4092,4094]
+const quickOrder=[...workbook.slice(35),...workbook.slice(30,35),...workbook.slice(0,30)]
+function openWorkbook(id){
+ id??=S.lastQuick&&!S.sheetDone[S.lastQuick]?S.lastQuick:quickOrder.find(n=>!S.sheetDone[n])||quickOrder[0]
+ const q=drillById.get(id)
+ if(!q||!quickOrder.includes(id))return go('home')
+ S.lastQuick=id;save();go('study',{...q,sheet:true,quick:true})
+}
+const currentLesson=()=>lessonById.get(S.pos)||lessons[0]
+function examScope(){
+ dialog('기말고사 범위',
+  '<p><b>1~8장, 10~12장</b></p>'+
+  '<p>7장은 7.1~7.10절과 7.13절을 공부해. 튜플과 문자열 슬라이싱은 포함돼.</p>'+
+  '<p>10장은 10.1~10.10절이야. 상속과 isinstance(), issubclass()까지 연습해.</p>'+
+  '<p class="note">제외 범위는 7.11절 곱집합, 7.12절 zip(), 9장, 10.10.3절 super(), 10.11절 클래스 변수, 13장이야.</p>')
+}
 const termBtn=t=>btn('',esc(t),'define('+JSON.stringify(t)+')','term')
 function toast(s){clearTimeout(toastTimer);$('#toast').textContent=s;$('#toast').className='on';toastTimer=setTimeout(()=>$('#toast').className='',3200)}
 function dialog(title,body,wide=false){
@@ -45,19 +69,20 @@ async function copySiteLink(){
  }
 }
 function homePage(){
- const current=lessons[S.pos]
- const next=S.correct[current.id]?lessons.find(q=>q.id>S.pos&&!S.correct[q.id])||lessons.find(q=>!S.correct[q.id])||current:current
+ const current=currentLesson()
+ const next=S.correct[current.id]?lessons.slice(lessons.indexOf(current)+1).find(q=>!S.correct[q.id])||lessons.find(q=>!S.correct[q.id])||current:current
  const tests=Object.values(S.exams)
  const paused=tests.map(a=>resource('circle-play',examNames[a.set],a.remainingMs?'일시정지 · '+timeText(a.remainingMs)+' 남음 · '+(a.pos+1)+'번부터 이어 풀기':'시간 종료 · 결과 확인','startExam('+a.set+')')).join('')
- main.innerHTML='<h1>AI프로그래밍기초</h1>'+
+ main.innerHTML='<div class="between home-title"><h1>AI프로그래밍기초</h1>'+btn('','시험 범위'+icon('chevron-down'),'examScope()','scope-link')+'</div>'+
   '<section class="home-study"><div class="between"><h2>장별 학습</h2><small>'+num(S.correct)+' / '+lessons.length+'문제 완료</small></div>'+
-  '<div class="chapters" aria-label="학습할 장 선택">'+names.slice(1).map((name,i)=>{
-   const c=i+1,done=count(c),total=chap(c).length
+  '<div class="chapters" aria-label="학습할 장 선택">'+studyChapters.map(c=>{
+   const name=names[c],done=count(c),total=chap(c).length
    const label=c+'장 '+name+' · '+done+' / '+total
    return '<button title="'+label+'" aria-label="'+label+'" onclick="selectChapter('+c+')">'+c+'<progress value="'+done+'" max="'+total+'"></progress></button>'
   }).join('')+'</div><div id="home-lesson"></div></section>'+
   (paused?'<h2>저장한 모의고사</h2>'+paused:'')+
   '<h2>연습과 복습</h2>'+
+  resource('file-text','핵심 40제','12장 → 10장 → 2~7장 · '+quickOrder.filter(id=>S.sheetDone[id]).length+' / 40문제 완료','openWorkbook()')+
   resource('file-text','학습지 연습','학습지 8개 · '+num(S.sheetDone)+' / '+drills.length+'문제 완료',"go('sheets')")+
   resource('clipboard-check','모의고사','15분 미니 시험과 50분 학습지 랜덤 40제',"go('exam')")+
   resource('notebook-pen','오답 노트',num(S.wrong)?'다시 풀 문제 '+num(S.wrong)+'개':'틀린 문제와 풀이를 확인한 문제',"go('review')")+
@@ -66,8 +91,8 @@ function homePage(){
 }
 function selectChapter(ch,lesson){
  const list=chap(ch)
- const q=lesson||(lessons[S.pos].ch===ch&&!S.correct[S.pos]?lessons[S.pos]:list.find(q=>!S.correct[q.id])||list[0])
- main.querySelectorAll('.chapters button').forEach((b,i)=>b.setAttribute('aria-pressed',i+1===ch))
+ const q=lesson||(currentLesson().ch===ch&&!S.correct[S.pos]?currentLesson():list.find(q=>!S.correct[q.id])||list[0])
+ main.querySelectorAll('.chapters button').forEach((b,i)=>b.setAttribute('aria-pressed',studyChapters[i]===ch))
  const action=S.correct[q.id]?'다시 풀기':q.id===S.pos?'학습 이어가기':'문제 풀기'
  $('#home-lesson').innerHTML='<div><small>'+ch+'장 '+names[ch]+' · '+(list.indexOf(q)+1)+' / '+list.length+'</small><b>'+esc(q.title)+'</b></div>'+btn('',action+icon('arrow-right'),'jump('+q.id+')','primary')
 }
@@ -81,7 +106,7 @@ function pageHeader(q){
  }
  if(page!=='study')return '<div class="row">'+menu+course+menus[page][1]+'</div>'+toc
  const unit=chap(q.ch)
- const counter=mode==='sheet'?'학습지 '+q.section:mode==='review'?'오답 복습':mode==='extra'?'추가 연습':'<b>'+(unit.indexOf(q)+1)+'</b> / '+unit.length
+ const counter=q.quick?'핵심 '+(quickOrder.indexOf(q.parentSheet||q.id)+1)+' / 40':mode==='sheet'?'학습지 '+q.section:mode==='review'?'오답 복습':mode==='extra'?'추가 연습':'<b>'+(unit.indexOf(q)+1)+'</b> / '+unit.length
  const chapter=btn('',q.ch+'장 '+names[q.ch]+icon('chevron-down'),'contents()','crumb')
  return '<div class="row">'+menu+course+chapter+'</div><div class="row numbers">'+counter+'</div>'
 }
@@ -89,7 +114,7 @@ function frame(){
  document.body.classList.toggle('closed',S.collapsed)
  $('#side').innerHTML='<div class="brand">'+homeButton()+ib('panel-left','메뉴 접기','toggleSide()')+'</div><nav>'+Object.entries(menus).map(([n,[i,t]],index)=>(index===3?'<hr>':'')+btn(i,t+(n==='review'&&num(S.wrong)?'<small>'+num(S.wrong)+'</small>':''),"go('"+n+"')",(page==='study'&&mode==='sheet'?'sheets':page)===n?'active':'')).join('')+'</nav><div id="sidebottom"><div class="between">기본 학습 진도<span>'+num(S.correct)+' / '+lessons.length+'</span></div><progress max="'+lessons.length+'" value="'+num(S.correct)+'"></progress>'+btn('list-tree','전체 목차','contents()','full')+'</div>'
  $('header').classList.toggle('exam-nav',page==='exam'&&!!exam)
- $('header').innerHTML=pageHeader(item||lessons[S.pos])
+ $('header').innerHTML=pageHeader(item||currentLesson())
 }
 // Keep one history entry per screen, never one per question or answer.
 function go(to,opts){
@@ -125,7 +150,18 @@ function restorePage(route){
   // A stale Forward entry must never start or submit a second attempt.
   history.replaceState({screen:'exam'},'')
  }
- renderPage(route.screen,route.practice)
+ let practice=route.practice
+ if(route.screen==='study'&&practice&&!practice.extra){
+  // History entries can predate a syllabus change. Never restore their old text.
+  const q=activeQuestion(practice.id)||(S.wrong[practice.id]?.q?.ch===4?S.wrong[practice.id].q:null)
+  if(!q||practice.sheet&&!drillById.has(q.id)){
+   const screen=practice.sheet?'sheets':'review'
+   history.replaceState({screen},'')
+   return renderPage(screen)
+  }
+  practice={...q,sheet:!!practice.sheet,quick:practice.quick&&quickOrder.includes(q.id)}
+ }
+ renderPage(route.screen,practice)
 }
 function renderPage(to,opts){
  pauseExam(false)
@@ -133,21 +169,21 @@ function renderPage(to,opts){
  clearInterval(playTimer);if(worker){worker.terminate();worker=null}
  document.body.classList.remove('drawer');page=to
  main.className=page
- if(to==='study'){item=opts||lessons[S.pos];mode=opts?(item.sheet?'sheet':item.extra?'extra':'review'):'study';answered=false;study()}
+ if(to==='study'){item=opts||currentLesson();mode=opts?(item.sheet?'sheet':item.extra?'extra':'review'):'study';answered=false;study()}
  else ({home:homePage,sheets:sheetHome,review,dict,lab,exam:examPage,library}[to])(opts)
  frame();scrollTo(0,0)
 }
-function jump(id){S.pos=id;save();go('study')}
+function jump(id){if(!lessonById.has(id))return contents();S.pos=id;save();go('study')}
 function sheetHome(){
  const last=drills.find(q=>q.id===S.lastSheet)
- const next=last&&!S.sheetDone[last.id]?last:drills.find(q=>!S.sheetDone[q.id]&&q.id>(last?.id||0))||drills.find(q=>!S.sheetDone[q.id])
- main.innerHTML='<h1>학습지 연습</h1><p class="lead">PLATO 학습지 8개를 짧은 문제로 나눴어. 원본과 대조할 때는 문항 번호를 봐.</p><div class="between"><b>'+num(S.sheetDone)+' / '+drills.length+'문제</b>'+btn('arrow-right',next?next.ch+'장 '+next.section+' '+(last?'이어 풀기':'시작하기'):'처음부터 풀기','openDrill('+(next||drills[0]).id+')','primary')+'</div><progress max="'+drills.length+'" value="'+num(S.sheetDone)+'"></progress>'+[...new Set(drills.map(q=>q.ch))].map(ch=>{
+ const next=last&&!S.sheetDone[last.id]?last:drills.slice(drills.indexOf(last)+1).find(q=>!S.sheetDone[q.id])||drills.find(q=>!S.sheetDone[q.id])
+ main.innerHTML='<h1>학습지 연습</h1><p class="lead">학습지 8개에서 시험 범위에 맞춰 골랐어. 문항 번호는 원본 학습지 기준이야.</p><div class="between"><b>'+num(S.sheetDone)+' / '+drills.length+'문제</b>'+btn('arrow-right',next?next.ch+'장 '+next.section+' '+(last?'이어 풀기':'시작하기'):'처음부터 풀기','openDrill('+(next||drills[0]).id+')','primary')+'</div><progress max="'+drills.length+'" value="'+num(S.sheetDone)+'"></progress>'+[...new Set(drills.map(q=>q.ch))].map(ch=>{
  const list=drills.filter(q=>q.ch===ch)
  return '<details '+(last?.ch===ch?'open':'')+'><summary><span class="number">'+ch+'</span>'+names[ch]+'<small>'+list.filter(q=>S.sheetDone[q.id]).length+' / '+list.length+'</small>'+icon('chevron-down')+'</summary>'+list.map(q=>btn(S.sheetDone[q.id]?'circle-check':'pencil-line',q.section+'　'+q.title,'openDrill('+q.id+')')).join('')+'</details>'
- }).join('')+'<div class="row shortcuts"><a class="soft out" href="assets/workbook.pdf" target="_blank" rel="noopener">'+icon('file-text')+'핵심 40제 PDF</a>'+btn('file-text','학습지 원본 열기',"go('library');shelf(2)",'soft')+'</div>'
+ }).join('')+'<div class="row shortcuts"><a class="soft out" href="assets/workbook.pdf?v=8" target="_blank" rel="noopener">'+icon('file-text')+'핵심 40제 PDF</a>'+btn('file-text','학습지 원본 열기',"go('library');shelf(2)",'soft')+'</div>'
 }
 function openDrill(id){
- const q=drills[id-4000]
+ const q=drillById.get(id)
  if(!q)return go('sheets')
  S.lastSheet=id;save();go('study',{...q,sheet:true})
 }
@@ -165,9 +201,13 @@ function studyPager(){
   exit='오답 노트'
  }else if(mode==='sheet'||item.parentSheet){
   const id=item.parentSheet||item.id
-  first=id===drills[0].id;last=id===drills.at(-1).id;exit='학습지 목록'
+  if(item.quick){
+   first=id===quickOrder[0];last=id===quickOrder.at(-1);exit='홈으로'
+  }else{
+   first=id===drills[0].id;last=id===drills.at(-1).id;exit='학습지 목록'
+  }
  }else{
-  first=S.pos===0;last=S.pos===lessons.length-1;exit='전체 목차'
+  first=S.pos===lessons[0].id;last=S.pos===lessons.at(-1).id;exit='전체 목차'
  }
  return questionPager(first?null:'step(-1)','step(1)',last?exit:'다음 문제',answered)
 }
@@ -176,10 +216,19 @@ function step(n){
   const next=reviewQueue[reviewQueue.findIndex(q=>q.id===item.id)+n]
   if(!next)return go('review')
   go('study',next)
- }else if(mode==='sheet'||item.parentSheet)openDrill((item.parentSheet||item.id)+n)
- else{
-  if(!lessons[S.pos+n])return contents()
-  jump(S.pos+n)
+ }else if(mode==='sheet'||item.parentSheet){
+  if(item.quick){
+   const next=quickOrder[quickOrder.indexOf(item.parentSheet||item.id)+n]
+   if(!next)return go('home')
+   openWorkbook(next)
+  }else{
+   const pos=drills.findIndex(q=>q.id===(item.parentSheet||item.id))
+   openDrill(drills[pos+n]?.id)
+  }
+ }else{
+  const q=lessons[lessons.indexOf(currentLesson())+n]
+  if(!q)return contents()
+  jump(q.id)
  }
  if(matchMedia('(pointer:fine)').matches)$('#answer')?.focus({preventScroll:true})
 }
@@ -187,7 +236,7 @@ function contents(){
  pauseExam()
  document.body.classList.remove('drawer')
  const sel=page==='study'?item.ch:null
- dialog('전체 목차',names.slice(1).map((name,i)=>'<details '+(sel===i+1?'open':'')+'><summary><span class="number">'+(i+1)+'</span>'+name+'<small>'+count(i+1)+' / '+chap(i+1).length+'</small>'+icon('chevron-down')+'</summary>'+chap(i+1).map(t=>btn(S.correct[t.id]?'circle-check':t.id===S.pos?'circle-play':'pencil-line',t.title,'jump('+t.id+')',t.id===S.pos?'current':'')).join('')+'<p class="note">'+refs[i+1]+'</p></details>').join(''))
+ dialog('전체 목차',studyChapters.map(c=>'<details '+(sel===c?'open':'')+'><summary><span class="number">'+c+'</span>'+names[c]+'<small>'+count(c)+' / '+chap(c).length+'</small>'+icon('chevron-down')+'</summary>'+chap(c).map(t=>btn(S.correct[t.id]?'circle-check':t.id===S.pos?'circle-play':'pencil-line',t.title,'jump('+t.id+')',t.id===S.pos?'current':'')).join('')+'<p class="note">'+refs[c]+'</p></details>').join(''))
  if(page==='exam'&&exam)pop.querySelector('.dialogbody').insertAdjacentHTML('afterbegin',btn('arrow-left','모의고사 목록',"go('exam')",'soft'))
  const open=pop.querySelector('details[open]');if(open)pop.scrollTop=Math.max(0,open.offsetTop-96)
 }
@@ -213,7 +262,7 @@ function paint(code){
 function codeView(q,canRun=false){
  return q.code?'<section class="code">'+(canRun&&runnable(q)?btn('play','실행해 보기','openCode()','run'):'')+'<pre>'+q.code.split('\n').map((l,i)=>'<span class="codeline"><i>'+(i+1)+'</i>'+paint(l)+'</span>').join('')+'</pre></section>':''
 }
-const runnable=q=>q.code&&!q.code.includes('□')&&!q.code.includes('㉠')&&q.ch!==13&&q.id!==4001&&!q.code.includes('input(')&&!(q.ch===12&&!q.code.includes('print'))
+const runnable=q=>q.code&&!q.code.includes('□')&&!q.code.includes('㉠')&&q.id!==4001&&!q.code.includes('input(')&&!(q.ch===12&&!q.code.includes('print'))
 function openCode(){S.help[item.id]=1;save();go('lab',(item.code.includes('np.')&&!item.code.includes('import numpy')?'import numpy as np\n':'')+item.code)}
 function jumpLine(){
  return '<div class="numberline"><div class="between"><code>range(1, 10, 2)</code>'+btn('play','순서 보기','demo()','ghost')+'</div><div class="ticks" id="ruler">'+Array.from({length:10},(_,i)=>'<div class="tick '+(i%2?'':"chosen")+(i===9?' cut':'')+'">'+(i%2===0&&i<8?'<svg viewBox="0 0 100 36" preserveAspectRatio="none"><path d="M1 35 Q50 -20 99 35 M89 32 L99 35 L97 25"/></svg>':'')+'<span>'+(i+1)+'</span></div>').join('')+'</div><div class="between" id="legend"><span>1부터 시작</span><span>2씩 이동</span><span>10은 제외</span></div></div>'
@@ -226,7 +275,7 @@ function demo(){
 function rowTerms(q){return '<div class="row shortcuts">'+q.tags.map(termBtn).join('')+'</div>'}
 function study(){
  const q=item
- main.innerHTML='<section class="intro">'+(mode==='sheet'?btn('arrow-left','학습지 목록',"go('sheets')",'back'):mode!=='study'?btn('arrow-left' ,'본 학습으로','go(\'study\')','back'):'')+'<h1>'+esc(q.title)+'</h1><p class="lead">'+esc(q.desc||'전에 헷갈린 문제야. 답을 보지 않고 다시 떠올려 보자.')+'</p>'+(q.id===22?jumpLine():q.ex?'<div class="example">'+esc(q.ex)+'</div>':'')+'</section><section class="problem"><h2>'+esc(q.q)+'</h2>'+codeView(q,true)+optionText(q)+'<div id="log" aria-live="polite"></div><div id="reply"></div></section>'
+ main.innerHTML='<section class="intro">'+(mode==='sheet'&&q.quick?btn('arrow-left','홈으로',"go('home')",'back')+'<small>핵심 40제 PDF · '+(workbook.indexOf(q.id)+1)+'번</small>':mode==='sheet'?btn('arrow-left','학습지 목록',"go('sheets')",'back'):mode!=='study'?btn('arrow-left' ,'본 학습으로','go(\'study\')','back'):'')+'<h1>'+esc(q.title)+'</h1><p class="lead">'+esc(q.desc||'전에 헷갈린 문제야. 답을 보지 않고 다시 떠올려 보자.')+'</p>'+(q.id===22?jumpLine():q.ex?'<div class="example">'+esc(q.ex)+'</div>':'')+'</section><section class="problem"><h2>'+esc(q.q)+'</h2>'+codeView(q,true)+optionText(q)+'<div id="log" aria-live="polite"></div><div id="reply"></div></section>'
  $('#reply').innerHTML='<form id="answerForm"><input id="answer" maxlength="500" aria-label="답 또는 질문" placeholder="답을 쓰거나 궁금한 걸 물어봐" autocomplete="off" autocapitalize="off" spellcheck="false"><button type="submit" class="primary">보내기'+icon('corner-down-left')+'</button></form><div class="between helpbar"><div class="row">'+btn('lightbulb','힌트','hint()')+btn('book-open','용어 보기','dictionaryHere()')+'</div>'+btn('eye','풀이 보기','reveal()')+'</div>'
  $('#reply').insertAdjacentHTML('beforeend',studyPager())
  const a=$('#answer');a.value=S.drafts[item.id]||''
@@ -242,7 +291,6 @@ function correct(q,v){
  if(q.a[0]==='m[:, 1]')return ['m[:,1]','m[::,1]','m[0:2,1]','m[:,-2]'].includes(v.replace(/\s/g,''))
  if(q.a[0]==='name, age=20')return v.replace(/\s/g,'')==='name,age=20'
  if(q.a[0]==='::-1')return q.a.includes(v.replace(/\s/g,'').replace(/^a\[(.*)\]$/,'$1'))
- if(q.id===86)return v==='hello'
  if(q.id===1010||q.id===1011)v=v.replace(/\bnp\./g,'')
  if(q.id===1005&&v==='5')return false
  if(q.a[0]==='= ==')return /^(?:=)(?:\s+|\s*[,/]\s*)==$/.test(v)
@@ -263,7 +311,6 @@ function problemHint(q,v=''){
  if(v&&expect.some(t=>/^\d+\.0$/.test(t))&&actual.length===expect.length&&expect.every((t,i)=>t===actual[i]||Number(t)===Number(actual[i])))return '계산은 맞아. / 또는 평균의 결과는 실수야. 딱 나누어떨어져도 소수점 아래 0까지 적어 봐.'
  if(v&&q.title==='간격만 바꾸기')return '첫 줄은 10에서 1씩 빼고 5 직전에 멈춰. 다음 줄은 다시 10부터 2씩 빼고 1 직전에 멈춰.'
  if(v&&q.title==='벡터 더하기')return '가로 성분끼리 2+4, 세로 성분끼리 3+5를 각각 계산해 봐.'
- if(v&&q.title==='부모의 초기화 부르기')return '부모 클래스의 메서드를 연결하는 s로 시작하는 다섯 글자 함수를 생각해 봐.'
  if(v&&q.title==='한 열 고르기')return '행은 전부라서 콜론 하나, 그 뒤에 쉼표와 열 번호가 와. 첫 열 번호는 0이야.'
  if(nums){
   const [start,end,step]=nums
@@ -312,7 +359,7 @@ function ask(v){
  else say('guide','여기서는 교재 용어와 지금 푸는 문제에 대해 답할 수 있어. 아래 단어를 누르거나 “튜플이 뭐야?”처럼 물어봐.'+rowTerms(item))
  helpFocus()
 }
-function remember(q,v){S.wrong[q.id]={q:{...q,sheet:false,extra:false},v};save()}
+function remember(q,v){S.wrong[q.id]={q:{...q,sheet:false,extra:false,quick:false},v};save()}
 function send(v){
  if(answered)return
  delete S.drafts[item.id];$('#answer').value=''
@@ -321,8 +368,8 @@ function send(v){
  S.attempts[q.id]=(S.attempts[q.id]||0)+1
  if(yes){
   delete S.wrong[q.id]
-  if(q.id>=0&&q.id<lessons.length)S.correct[q.id]=true
-  if(q.id>=4000&&q.id<4000+drills.length)S.sheetDone[q.id]=true
+  if(lessonById.has(q.id))S.correct[q.id]=true
+  if(drillById.has(q.id))S.sheetDone[q.id]=true
   const suffix=S.help[q.id]?'도움을 받고 풀었어. 잠시 뒤 한 번 더 풀어 봐.':''
   delete S.help[q.id]
   say('ok','<b>'+icon('circle-check')+'맞았어</b> '+esc(q.why)+(suffix?'<small>'+suffix+'</small>':''))

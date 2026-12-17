@@ -8,11 +8,11 @@ const tests=[
 [6,'다른 세 개와 결과가 다른 것은?','a[3:]/a[-2:]/a[3:5]/a[-2:-1]','4','마지막 것은 4 하나만 남아. 나머지는 4와 5가 남아.','a = [1, 2, 3, 4, 5]'],
 [7,'옳은 설명을 모두 골라 봐.','(1,)은 튜플이다./{}는 빈 집합이다./딕셔너리의 in은 키를 검사한다./집합은 중복 원소를 여러 개 저장한다.','ㄱㄷ','빈 집합은 set()이고 같은 원소는 한 번만 남아.'],
 [8,'1부터 6까지 전부 나올 수 없는 것은?','randint(1,6)/randrange(1,7)/randrange(1,6)/choice([1,2,3,4,5,6])','3','randrange의 끝값은 제외돼서 6이 안 나와.','from random import *'],
-[9,'다음 중 맞는 것을 모두 골라 봐.','w는 기존 파일을 비운다./a는 뒤에 이어 쓴다./r은 없는 파일을 생성한다./with 블록이 끝나면 열었던 파일을 닫는다.','ㄱㄴㄹ','읽기 모드에서 없는 파일을 열면 FileNotFoundError가 발생해.'],
+[3,'n이 12일 때 참인 식을 모두 골라 봐.','n % 2 == 0/n > 12/n % 3 == 0/10 <= n < 12','ㄱㄷ','12는 2와 3으로 모두 나누어떨어져. 12보다 크거나 작지는 않아.'],
 [10,'덧셈 연산을 구현하는 이름은?','__init__/__str__/__eq__/__add__','4','__eq__는 동등 비교, __str__은 문자열 변환에 쓰여.'],
 [11,'홀수만 남기는 함수는?','map/filter/all/any','2','filter에 홀수 판별 함수를 전달하면 참인 값만 남아.'],
 [12,'옳은 설명을 모두 골라 봐.','행렬 곱은 @로 계산한다./a.size는 차원 수다./shape은 튜플이다./2차원에서 axis=0으로 평균을 내면 열별로 남는다.','ㄱㄷㄹ','size는 전체 원소 수, ndim은 차원 수야.'],
-[13,'창에서 일어나는 클릭이나 키 입력을 무엇이라고 할까?','함수/이벤트/메서드/인덱스','2','이벤트가 일어나면 연결된 함수를 호출할 수 있어.']
+[6,'리스트의 맨 끝 원소를 꺼내면서 그 값을 돌려주는 코드는?','a.sort()/a.pop()/a.append(3)/a.reverse()','2','인덱스를 생략한 pop()은 맨 끝 값을 꺼내서 반환해.','a = [1, 2, 3]']
 ].map(([ch,q,os,a,why,code=''],i)=>({id:2000+i,ch,q,opts:os.split(/(?<!\/)\/(?!\/)/),multi:a.startsWith('ㄱ'),a:[a],why,code,title:names[ch]}))
 const extraExam=[
 [2,'print(19 // 4, 19 % 4)','4 3','4를 네 번 빼면 3이 남아.'],
@@ -22,7 +22,7 @@ const extraExam=[
 [6,'a = [10, 20, 30, 40, 50]\nprint(a[4:0:-2])','50 30','4번과 2번을 읽고 0번은 빼.'],
 [7,"d = {'a': 2, 'b': 4}\nd['a'] = 6\nprint(len(d), sum(d.values()))",'2 10','같은 키에 대입하면 값만 바뀌어.'],
 [8,'import math\nprint(math.floor(-1.4), math.ceil(-1.4))','-2 -1','내림은 수직선 왼쪽으로, 올림은 오른쪽으로 가.'],
-[9,"try:\n    print(1 / 0)\nexcept ZeroDivisionError:\n    print('E', end='')\nelse:\n    print('S', end='')\nfinally:\n    print('F', end='')",'EF','예외 처리와 마무리만 실행돼.'],
+[7,"a = {1, 2, 3}\nb = {2, 3, 4}\nprint(len(a & b), len(a | b))",'2 4','공통 원소는 2와 3이고 전체 원소는 1, 2, 3, 4야.'],
 [10,'class Box:\n    def __init__(self): self.n = 0\na, b = Box(), Box()\na.n = 7\nprint(a.n, b.n)','7 0','인스턴스마다 n이 따로 있어.'],
 [11,'print([n + 2 for n in range(3)])','2 3 4','0, 1, 2에 각각 2를 더해.'],
 [12,'m = np.array([[2, 4], [8, 10]])\nprint(m.mean(axis=0))','5 7','(2+8)/2와 (4+10)/2야.'],
@@ -67,6 +67,44 @@ function migrateAttempts(){
  if(changed)save()
 }
 migrateAttempts()
+
+// Use current question content even when an older history entry or review is restored.
+const activeQuestions=new Map([...lessons,...worksheetPool,...mock,...legacyFull].map(q=>[q.id,q]))
+function activeQuestion(id){
+ const q=activeQuestions.get(id)
+ if(!q)return
+ return q.tags?q:{...q,tags:chap(q.ch)[0].tags}
+}
+function updateSyllabus(){
+ const changed=S.syllabus!==8
+ const replaced=new Set([4067,4073,4077,4079,1007,1008,2008,2012,3007])
+ const choices=new Map([[6702,6707],[7103,7107],[7105,7108]])
+ const invalid=id=>!activeQuestions.has(id)||changed&&replaced.has(id)
+ // Replaced questions retain their slot but never inherit another question's answer.
+ for(const a of Object.values(S.exams)){
+  if(a.ids)a.ids=a.ids.map(id=>choices.get(id)??id)
+  for(const key of Object.keys(a.ans))if(invalid(Number(key)))delete a.ans[key]
+ }
+ if(changed){
+  S.known=S.known.filter(i=>i!==22)
+  if(S.previousFull)S.previousFull=S.previousFull.filter(id=>!invalid(id))
+  S.syllabus=8
+ }
+ for(const store of [S.correct,S.sheetDone,S.help,S.drafts,S.attempts,S.wrong]){
+  for(const key of Object.keys(store)){
+   if(/^r-?\d+_-?\d+_-?\d+$/.test(key))continue
+   const id=Number(key)
+   if(invalid(id))delete store[key]
+   else if(store===S.wrong)store[key].q={...activeQuestion(id),sheet:false,extra:false}
+  }
+ }
+ if(!lessonById.has(S.pos)){
+  const target=S.pos===49?7:S.pos>=56&&S.pos<=62?10:12
+  S.pos=(chap(target).find(q=>!S.correct[q.id])||chap(target)[0]).id
+ }
+ if(changed)save()
+}
+updateSyllabus()
 let deadline=null
 const timeText=ms=>{
  const seconds=Math.ceil(ms/1000)
@@ -86,7 +124,7 @@ function examPage({attempt,run=false}={}){
  }
  const rows=examNames.map((title,i)=>{
   const saved=S.exams[i],total=examLength(i)
-  const info=saved?answeredCount(saved)+' / '+total+'문제 작성 · '+(saved.pos+1)+'번에서 저장':total+'문제 · '+(i?'학습지 8개에서 5문제씩 무작위 출제':'NotebookLM · 단답형, 합답형, 빈칸')
+  const info=saved?answeredCount(saved)+' / '+total+'문제 작성 · '+(saved.pos+1)+'번에서 저장':total+'문제 · '+(i?'학습지 8개에서 5문제씩 무작위 출제':'단답형, 합답형, 빈칸 · 범위 반영')
   const status=saved?.remainingMs?'이어 풀기<small>'+timeText(saved.remainingMs)+' 남음</small>':'결과 확인<small>시간 종료</small>'
   const action=saved?'<span class="resume">'+status+'</span>':'<span class="start">시작하기</span>'
   const open=btn(saved?'circle-play':'clipboard-check','<span><b>'+title+'</b><small>'+info+'</small></span>'+action+icon('chevron-right'),'startExam('+i+')','line exam-choice')
@@ -265,7 +303,7 @@ function arrayDemo(i){
 }
 let refLinks=null,secretKey=null
 const isSheet=k=>k==='worksheet'||k.startsWith('sheet')
-const privateNames={...Object.fromEntries([2,3,4,5,6,7,10].map(ch=>['sheet'+ch,ch+'장 '+names[ch]+' 학습지'])),worksheet:'12장 넘파이 학습지',guide:'기말 분석과 넘파이 풀이',practice:'예상문제 40제 · 우선순위순',terms:'기말 개념 요약본',all:'개념 정리와 예상문제 종합본',deep:'파이썬과 넘파이 대화 · 15분 15초',mock:'미니 모의고사와 해설 · 정정 반영'}
+const privateNames={...Object.fromEntries([2,3,4,5,6,7,10].map(ch=>['sheet'+ch,ch+'장 '+names[ch]+' 학습지'])),worksheet:'12장 넘파이 학습지',guide:'기말 분석과 80분 복습 계획',practice:'예상문제 40제 · 우선순위순',terms:'기말 개념 요약본',all:'개념 정리와 예상문제 종합본',deep:'파이썬과 넘파이 대화 · 13분 3초',mock:'미니 모의고사와 해설 · 범위 반영'}
 const nbNames={quiz:'기말 실전 20제',lab:'넘파이 실험실',cards:'플래시카드 24장',mock:'15분 미니 모의고사 원본',map:'기말 마인드맵',slides:'파이썬 실전 코드 추적',info:'문법 여섯 쌍',comic:'간식 상자 만화',short:'핵심 요약 오디오',long:'심층 대화 오디오',numpy:'넘파이 오디오',video:'행과 열 영상',old:'기존 파이썬 퀴즈'}
 function resource(ic,title,n,action){return btn(ic,'<span><b>'+title+'</b><small>'+n+'</small></span>'+icon('chevron-right'),action,'line')}
 function library(){
@@ -274,40 +312,55 @@ function library(){
 function shelf(i){
  document.querySelectorAll('.tabs button').forEach((b,j)=>b.classList.toggle('selected',i===j))
  $('#shelf').innerHTML=i===0?
- resource('headphones','잠들기 전, 파이썬과 넘파이','10분 47초 · 질문 뒤에 생각할 시간 포함',"listen('night')")+
+ resource('headphones','잠들기 전, 파이썬과 넘파이','10분 27초 · 질문 뒤에 생각할 시간 포함',"listen('night')")+
  resource('headphones','파이썬 문법과 넘파이 요약','2분 3초 · 빠른 복습',"listen('short')")+
  resource('headphones','넘파이 축과 행렬 곱','2분 1초 · 숫자와 기호',"listen('numpy')")+
  resource('video','행과 열, 눈으로 푸는 넘파이','1분 40초 · 세로 영상',"listen('matrix')")+
- resource('headphones','파이썬과 넘파이 대화','15분 15초 · 개인 원본',refLinks?"privateFile('deep')":"shelf(2)"):
+ resource('headphones','파이썬과 넘파이 대화','13분 3초 · 개인 자료',refLinks?"privateFile('deep')":"shelf(2)")+
+ '<h2>문제와 해설</h2>'+
+ '<a class="line" href="assets/workbook.pdf?v=8" target="_blank" rel="noopener">'+icon('file-text')+'<span><b>학습지 핵심 40제</b><small>PDF · 9쪽부터 정답과 해설</small></span>'+icon('chevron-right')+'</a>':
  i===1?
- resource('layers-3','플래시카드','NotebookLM 24장 · '+S.known.length+'장 익힘','cards()')+
- resource('book-open-text','파이썬 실전 코드 추적','슬라이드 10장',"visual('slide',1)")+
- resource('file-text','헷갈리는 여섯 쌍','문법 비교 그림',"visual('pairs')")+
+ resource('layers-3','플래시카드','총 '+flash.length+'장 · '+S.known.length+'장 익힘','cards()')+
+ resource('book-open-text','파이썬 실전 코드 추적','슬라이드 8장',"visual('slide',1)")+
+ resource('file-text','헷갈리는 여섯 쌍','예제로 보는 문법 차이',"comparePairs()")+
  resource('book-open','간식 상자에 몇 칸이 늘었지?','리스트 연산 만화',"visual('comic')")+
  resource('list-tree','장별 개념 지도','주제를 눌러 해당 문제로 이동','tree()'):
- refLinks?'<div class="between"><h2>내 파일</h2>'+btn('lock-keyhole','다시 잠그기','lock()')+'</div>'+Object.entries(privateNames).map(([k,v])=>resource(k==='deep'?'headphones':'file-text',v,k==='deep'?'M4A':isSheet(k)?'DOCX':k==='mock'?'TXT':'PDF',"privateFile('"+k+"')")).join('')+'<h2>NotebookLM 바로가기</h2><p class="note">원본 노트북에 접근할 수 있는 Google 계정으로 열려. 모의고사 11번은 점 5개, 구간 4개로 읽어 줘.</p>'+Object.entries(nbNames).map(([k,t])=>'<a class="line" target="_blank" rel="noopener noreferrer" href="'+esc(refLinks[k])+'">'+icon('external-link')+t+'</a>').join(''):
+ refLinks?'<div class="between"><h2>내 파일</h2>'+btn('lock-keyhole','다시 잠그기','lock()')+'</div><p class="note">기말 분석은 이번 시험 범위에 맞췄어. 원본 학습지와 이전 자료에는 시험에서 빠진 부분이 남아 있어.</p>'+Object.entries(privateNames).map(([k,v])=>resource(k==='deep'?'headphones':'file-text',v,k==='deep'?'M4A':isSheet(k)?'DOCX':k==='mock'?'TXT':'PDF',"privateFile('"+k+"')")).join('')+'<h2>NotebookLM 바로가기</h2><p class="note">원본 노트북에 접근할 수 있는 Google 계정으로 열려. 모의고사 11번은 점 5개, 구간 4개로 읽어 줘.</p>'+Object.entries(nbNames).map(([k,t])=>'<a class="line" target="_blank" rel="noopener noreferrer" href="'+esc(refLinks[k])+'">'+icon('external-link')+t+'</a>').join(''):
  '<h2>개인 자료 열기</h2><p>모의고사와 학습지 연습은 누구나 이용할 수 있어. 개인 원본과 NotebookLM 링크는 전용 파일이 있어야 열려.</p><p>본인 소유의 <b>Ai programming_개인자료_열기.html</b> 파일을 선택해 줘.</p><label class="filepick">'+icon('lock-keyhole')+'개인 자료 파일 선택<input type="file" accept=".html" onchange="readKey(this)"></label><p class="note">전용 파일은 이 기기에서만 읽어. 친구에게는 홈의 ‘링크 공유’로 공개 주소만 보내 줘.</p>'
 }
-const audioTopics=[[0,'두 줄의 배열'],[40,'축별 평균'],[72,'곱셈과 linspace'],[118,'검산'],[147,'조건문'],[183,'range와 슬라이싱'],[206,'반복문'],[249,'함수'],[286,'리스트'],[337,'튜플'],[372,'딕셔너리와 집합'],[388,'난수와 파일'],[432,'리스트와 배열'],[456,'평균 계산'],[516,'행렬 곱'],[554,'마지막 복습']]
+const audioTopics=[[0,'두 줄의 배열'],[40,'축별 평균'],[72,'곱셈과 linspace'],[118,'검산'],[147,'조건문'],[183,'range와 슬라이싱'],[206,'반복문'],[249,'함수'],[286,'리스트'],[337,'튜플'],[372,'딕셔너리와 집합'],[388,'난수의 끝값'],[412,'리스트와 배열'],[435,'평균 계산'],[495,'행렬 곱'],[534,'마지막 복습']]
 function listen(k,url=''){
  let v=k==='matrix',tag=v?'video':'audio'
- dialog(({matrix:'행과 열, 눈으로 푸는 넘파이',numpy:'넘파이 축과 행렬 곱',short:'파이썬 문법과 넘파이 요약',night:'잠들기 전, 파이썬과 넘파이',deep:'파이썬과 넘파이 대화'})[k],'<'+tag+' id="player" controls preload="metadata" playsinline src="'+(url||'assets/'+k+(v?'.mp4':'.m4a'))+'"></'+tag+'>'+(k==='night'?'<div class="chaptermarks">'+audioTopics.map(([n,t])=>btn('',Math.floor(n/60)+':'+String(n%60).padStart(2,'0')+'　'+t,"seek("+n+")",'line')).join('')+'</div>':''))
+ dialog(({matrix:'행과 열, 눈으로 푸는 넘파이',numpy:'넘파이 축과 행렬 곱',short:'파이썬 문법과 넘파이 요약',night:'잠들기 전, 파이썬과 넘파이',deep:'파이썬과 넘파이 대화'})[k],'<'+tag+' id="player" controls preload="metadata" playsinline src="'+(url||'assets/'+k+(v?'.mp4':'.m4a?v=8'))+'"></'+tag+'>'+(k==='night'?'<div class="chaptermarks">'+audioTopics.map(([n,t])=>btn('',Math.floor(n/60)+':'+String(n%60).padStart(2,'0')+'　'+t,"seek("+n+")",'line')).join('')+'</div>':''))
+ if(k==='night'||k==='deep')k+='8'
  const m=$('#player');m.onloadedmetadata=()=>{let s=Number(localStorage.getItem('listen'+k)||0);if(s<m.duration-3)m.currentTime=s}
  m.ontimeupdate=()=>localStorage.setItem('listen'+k,m.ended?0:m.currentTime)
  if(url)pop.addEventListener('close',()=>URL.revokeObjectURL(url),{once:true})
 }
 function seek(n){$('#player').currentTime=n;$('#player').play()}
-function visual(name,n){
- let slide=name==='slide',src='assets/'+(slide?'slide-'+String(n).padStart(2,'0'):name)+'.webp'
- dialog(slide?'코드 추적　'+n+' / 10':name==='pairs'?'헷갈리는 여섯 쌍':'간식 상자에 몇 칸이 늘었지?',(slide?'<div class="between">'+btn('chevron-left','이전',"visual('slide',"+(n===1?10:n-1)+")")+btn('chevron-right','다음',"visual('slide',"+(n%10+1)+")")+'</div>':'')+'<a href="'+src+'" target="_blank" rel="noopener"><img class="plate" src="'+src+'" alt="크게 보기"></a>'+(slide&&n===2?'<p>반복되는 i는 5, 3, 1이야. 3은 건너뛰고 1에서 멈춰서 5만 나와.</p>':'')+'<a class="soft out" target="_blank" href="'+(name==='pairs'?src:'assets/'+(slide?'slides':name)+'.pdf')+'">'+icon('expand')+'원본 크게 보기</a>',true)
+function comparePairs(){
+ const pairs=[
+  ['range와 randint','list(range(1, 3)) → [1, 2]','randint(1, 3) → 1, 2, 3 중 하나'],
+  ['append와 extend','[1]에 [2, 3]을 append하면 [1, [2, 3]]','[1]에 [2, 3]을 extend하면 [1, 2, 3]'],
+  ['pop과 remove','a.pop(1)은 1번 위치의 값을 꺼내서 돌려줘.','a.remove(1)은 처음 만난 값 1을 지우고 None을 돌려줘.'],
+  ['튜플과 정수','(7,)은 원소가 하나인 튜플이야.','(7)은 정수 7이야.'],
+  ['값과 객체','[1] == [1] → True','[1] is [1] → False'],
+  ['행과 열의 평균','[[1, 2], [3, 4]]에서 axis=0 → [2., 3.]','같은 배열에서 axis=1 → [1.5, 3.5]']
+ ]
+ dialog('헷갈리는 여섯 쌍',pairs.map(([title,left,right])=>'<h3>'+title+'</h3><p>'+esc(left)+'<br>'+esc(right)+'</p>').join(''))
 }
-function tree(){dialog('개념 지도',names.slice(1).map((s,i)=>'<section class="tree"><h3>'+(i+1)+'장 '+s+'</h3><div class="row shortcuts">'+chap(i+1).map(q=>btn('',q.title,'jump('+q.id+')','term')).join('')+'</div></section>').join(''),true)}
+const slidePages=[1,2,3,4,5,8,9,10]
+function visual(name,n){
+ let slide=name==='slide',src='assets/'+(slide?'slide-'+String(slidePages[n-1]).padStart(2,'0'):name)+'.webp'
+ dialog(slide?'코드 추적　'+n+' / '+slidePages.length:'간식 상자에 몇 칸이 늘었지?',(slide?'<div class="between">'+btn('chevron-left','이전',"visual('slide',"+(n===1?slidePages.length:n-1)+")")+btn('chevron-right','다음',"visual('slide',"+(n%slidePages.length+1)+")")+'</div>':'')+'<a href="'+src+'" target="_blank" rel="noopener"><img class="plate" src="'+src+'" alt="크게 보기"></a>'+(slide&&n===2?'<p>반복되는 i는 5, 3, 1이야. 3은 건너뛰고 1에서 멈춰서 5만 나와.</p>':'')+'<a class="soft out" target="_blank" href="'+('assets/'+(slide?'slides':name)+'.pdf?v=8')+'">'+icon('expand')+'원본 크게 보기</a>',true)
+}
+function tree(){dialog('개념 지도',studyChapters.map(c=>'<section class="tree"><h3>'+c+'장 '+names[c]+'</h3><div class="row shortcuts">'+chap(c).map(q=>btn('',q.title,'jump('+q.id+')','term')).join('')+'</div></section>').join(''),true)}
 function cards(i=0,back=false){cardNo=(i+flash.length)%flash.length;let k=cardNo
  dialog('플래시카드　'+(k+1)+' / '+flash.length,btn('',esc(flash[k][+back])+'<small>'+(back?'질문으로':'눌러서 정답 보기')+'</small>','cards('+k+','+(!back)+')','flash')+'<div class="between">'+ib('chevron-left','이전 카드','cards('+(k-1)+')')+btn('check',S.known.includes(k)?'익힘 취소':'이제 알아','known('+k+')','soft')+ib('chevron-right','다음 카드','cards('+(k+1)+')')+'</div>')
 }
 function known(k){if(S.known.includes(k))S.known=S.known.filter(i=>i!==k);else S.known.push(k);save();shelf(1);cards(k+1)}
 async function unseal(name){
- const r=await fetch('source/'+name+'.bin')
+ const r=await fetch('source/'+name+'.bin?v=8')
  if(!r.ok)throw Error('missing')
  const data=new Uint8Array(await r.arrayBuffer())
  return crypto.subtle.decrypt({name:'AES-GCM',iv:data.slice(0,12)},secretKey,data.slice(12))
@@ -327,7 +380,7 @@ async function readKey(input){if(!input.files[0])return;let m=(await input.files
 async function privateFile(k){
  try{
  let raw=await unseal(k),ext=k==='deep'?'m4a':isSheet(k)?'docx':k==='mock'?'txt':'pdf'
- if(k==='mock')raw=new TextDecoder().decode(raw).split('thumb_up')[0].replace('5개 구간으로 나눈','값 5개로 나눈').replace('균등한 개수의 구간으로 나누는','지정한 개수의 값을 고르게 생성하는')
+ if(k==='mock')raw=new TextDecoder().decode(raw)
  const url=URL.createObjectURL(new Blob([raw],{type:({m4a:'audio/mp4',txt:'text/plain;charset=utf-8',pdf:'application/pdf'})[ext]||'application/octet-stream'}))
  if(k==='deep')return listen('deep',url)
  dialog(privateNames[k],'<div class="row choices">'+(ext!=='docx'?'<a class="primary out" href="'+url+'" target="_blank" rel="noopener">열기</a>':'')+'<a class="soft out" download="'+privateNames[k]+'.'+ext+'" href="'+url+'">다운로드</a></div>')
@@ -338,7 +391,10 @@ const supplied=location.hash.match(/^#unlock=([\w-]{43})$/)?.[1]
 if(supplied)history.replaceState(null,'',location.pathname)
 history.scrollRestoration='manual'
 window.addEventListener('popstate',e=>restorePage(e.state))
-restorePage(history.state)
+if(new URLSearchParams(location.search).get('review')==='40'&&!supplied){
+ history.replaceState({screen:'home'},'',location.pathname)
+ openWorkbook()
+}else restorePage(history.state)
 if(supplied||sessionStorage.getItem('one-line-private'))unlock(supplied||sessionStorage.getItem('one-line-private'),!!supplied)
 document.addEventListener('keydown',e=>{
  if(e.key==='Escape')document.body.classList.remove('drawer')

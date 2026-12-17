@@ -54,10 +54,13 @@ header .row>.only:first-child,#shade{display:none}
 .exam-nav button,header .toc{min-height:42px}
 .exam-back{color:var(--ink);font-weight:600}
 main{max-width:832px;margin:0 auto;padding:clamp(40px,7vh,80px) 40px 112px}
+.home-title{flex-wrap:wrap}
+.scope-link{color:var(--sub);font-size:14px;padding:8px 4px;gap:4px}
+.scope-link .icon{width:16px}
 .home>h2,.home-study{margin-top:36px}
 .home>h2,.home-study h2{font-size:18px}
 .home-study{padding-bottom:24px;border-bottom:1px solid var(--edge)}
-.chapters{display:grid;grid-template-columns:repeat(13,minmax(0,1fr));gap:4px;margin:14px 0 20px}
+.chapters{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:4px;margin:14px 0 20px}
 .chapters button{flex-direction:column;padding:7px 0 0;gap:7px;font-variant-numeric:tabular-nums;border-radius:6px 6px 2px 2px}
 .chapters button[aria-pressed=true]{color:var(--clay);background:var(--wash);font-weight:600}
 .chapters progress{height:4px;margin:0;pointer-events:none}
